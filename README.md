@@ -1,14 +1,14 @@
-# Project Name (replace here!)
+# Circuit Simulator 3
 
-This is the template for the projects. Please copy the project description here.
-You can use Markdown language to render it as formatted **HTML** file.
+A basic circuit simulator gives us RMS (root mean square) values for voltage and current. For time or frequency domain values, solving of differential equations is needed, either using complex number circuit analysis or ODE solvers.
 
 # Group
 
-- Member 1
-- Member 2
-- Member 3
-- Member 4
+- Aykhan Najafov
+- Nurgül Gündüz
+- Rafin Jahan
+- Sayad Hassan
+- Thanh Vo
 
 # Repository organization
 

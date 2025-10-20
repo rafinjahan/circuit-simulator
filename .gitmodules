@@ -1,0 +1,6 @@
+[submodule "libs/odeint-v2"]
+	path = libs/odeint-v2
+	url = https://github.com/headmyshoulder/odeint-v2.git
+[submodule "libs/eigen"]
+	path = libs/eigen
+	url = https://gitlab.com/libeigen/eigen.git
