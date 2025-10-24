@@ -50,15 +50,15 @@
 
 ## 3. Agreed Action Points (Next Steps)
 
-| Member 	| Task |
-| **Aykhan Najafov** | Finalize and upload project plan into `plan/` folder in repository. |
-| **Hassan Sayad** | Push ImGui + SFML current attempt to new Git branch for TA review. |
-| Vo Thanh | Draft initial UML class diagram & share by end of week. |
-| **Nurgül Gündüz** | Sprint 1 meeting summary and prepare report. |
-| **All Members** | Explore ImGui  + SFML basics individually (at least build a blank canvas). |
-| **All Members** | Study simple RLC example with modified nodal analysis. |
-| **Future** | After GUI build succeeds, create GitLab Issue Board (New/Open/Save/Help, toolbar, canvas setup, etc.). |
-
+| Member            | Task |
+|-------------------|------|
+| **Aykhan Najafov** | Prepare Sprint 1 meeting summary and report. |
+| **Hassan Sayad**  | Push ImGui + SFML current attempt to new Git branch for TA review. |
+| **Vo Thanh**      | Draft initial UML class diagram & share by end of week. |
+| **All members** | Finalize and upload project plan into `plan/` folder in repository. |
+| **All Members**   | Explore ImGui + SFML basics individually (at least build a blank canvas). |
+| **All Members**   | Study simple RLC example with modified nodal analysis. |
+| **After GUI Build** | Create GitLab Issue Board (New/Open/Save/Help, toolbar, canvas setup, etc.). |
 ---
 
 ## 4. Project Status (After meeting)
