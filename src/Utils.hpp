@@ -23,7 +23,7 @@ static double parseValue(const std::string& val_str) {
         case 'm': val *= 1e-3; break;
         case 'k': val *= 1e3; break;
         case 'M': val *= 1e6; break;
-        case 'g': val *= 1e9; break;
+        case 'G': val *= 1e9; break;
         default: break;
     }
     return val;
