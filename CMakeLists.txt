@@ -11,20 +11,41 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Debug)
 endif()
 
-# Add submodule paths to CMake
-set(EIGEN3_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/libs/eigen")
-set(ODEINT_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/libs/odeint-v2/include")
+# --- Header-Only Library Targets (Modern CMake Approach) ---
+add_library(Eigen INTERFACE)
+target_include_directories(Eigen INTERFACE
+    "${CMAKE_SOURCE_DIR}/libs/eigen"
+)
 
-# Gather project source files
-file(GLOB SOURCES "src/*.cpp" "src/*.c" "src/*.h" "src/*.hpp")
-message(STATUS "Source files: ${SOURCES}")
+add_library(Odeint INTERFACE)
+target_include_directories(Odeint INTERFACE
+    "${CMAKE_SOURCE_DIR}/libs/odeint-v2/include"
+)
 
-# Create the executable target
-add_executable(${PROJECT_NAME} ${SOURCES})
+# --- Project Sources ---
+set(PROJECT_SOURCES
+    src/main.cpp
+    src/Circuit.cpp
+    src/MNASolver.cpp
+    src/components/Resistor.cpp
+    src/components/Capacitor.cpp
+    src/components/Inductor.cpp
+    src/components/VoltageSource.cpp
+    src/components/CurrentSource.cpp
+)
 
-# Include directories
+# --- Executable Target ---
+add_executable(${PROJECT_NAME} ${PROJECT_SOURCES})
+
+# --- Target Properties ---
 target_include_directories(${PROJECT_NAME} PRIVATE
-    "${CMAKE_SOURCE_DIR}/src/include"
-    "${EIGEN3_INCLUDE_DIR}"       # Eigen headers from Git submodule
-    "${ODEINT_INCLUDE_DIR}"       # Odeint headers from Git submodule
+    "${CMAKE_SOURCE_DIR}/src"
+)
+
+# Link the executable against our header-only library targets.
+# This automatically adds the include directories from Eigen and Odeint
+# to our executable's build process.
+target_link_libraries(${PROJECT_NAME} PRIVATE
+    Eigen
+    Odeint
 )

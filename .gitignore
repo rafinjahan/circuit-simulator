@@ -47,3 +47,8 @@ dkms.conf
 
 # Build directory
 build
+
+# Cache directory
+.cache
+
+.DS_Store
