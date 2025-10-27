@@ -1,9 +1,9 @@
-#include <cmath>
-#include <iostream>
-#include <string>
+#include <gtest/gtest.h>
 
-#include "../src/Circuit.hpp"
-#include "../src/MNASolver.hpp"
+#include <cmath>
+
+#include "Circuit.hpp"
+#include "MNASolver.hpp"
 
 /**
  * Test: Voltage Divider Circuit
@@ -22,9 +22,7 @@
  * - DC solver correctness
  */
 
-bool test_voltage_divider() {
-  std::cout << "\n=== Test: Voltage Divider ===" << std::endl;
-
+TEST(CircuitTest, VoltageDivider) {
   // Define netlist
   const std::string netlist = R"(
 * Voltage Divider Test Circuit
@@ -35,23 +33,13 @@ R2 2 0 2000
 
   // Parse circuit
   Circuit circuit;
-  try {
-    circuit.parseNetlist(netlist);
-    std::cout << "✓ Netlist parsed successfully" << std::endl;
-  } catch (const std::exception& e) {
-    std::cerr << "✗ Parse error: " << e.what() << std::endl;
-    return false;
-  }
+  ASSERT_NO_THROW(circuit.parseNetlist(netlist))
+      << "Netlist parsing should not throw";
 
   // Solve circuit
   Eigen::VectorXd solution;
-  try {
-    solution = MNASolver::solveDC(circuit);
-    std::cout << "✓ Circuit solved successfully" << std::endl;
-  } catch (const std::exception& e) {
-    std::cerr << "✗ Solver error: " << e.what() << std::endl;
-    return false;
-  }
+  ASSERT_NO_THROW(solution = MNASolver::solveDC(circuit))
+      << "Circuit solver should not throw";
 
   // Expected values
   const double expected_voltage_node1 = 10.0;   // Voltage source
@@ -67,57 +55,15 @@ R2 2 0 2000
   double current_v1 = solution(num_nodes);  // Current through V1
 
   // Verify Node 1 voltage
-  std::cout << "\nNode 1 voltage: " << voltage_node1
-            << " V (expected: " << expected_voltage_node1 << " V)" << std::endl;
-  if (std::abs(voltage_node1 - expected_voltage_node1) > tolerance) {
-    std::cerr << "✗ FAIL: Node 1 voltage out of tolerance" << std::endl;
-    return false;
-  }
-  std::cout << "✓ PASS: Node 1 voltage correct" << std::endl;
+  EXPECT_NEAR(voltage_node1, expected_voltage_node1, tolerance)
+      << "Node 1 voltage should match voltage source";
 
   // Verify Node 2 voltage
-  std::cout << "\nNode 2 voltage: " << voltage_node2
-            << " V (expected: " << expected_voltage_node2 << " V)" << std::endl;
-  if (std::abs(voltage_node2 - expected_voltage_node2) > tolerance) {
-    std::cerr << "✗ FAIL: Node 2 voltage out of tolerance" << std::endl;
-    return false;
-  }
-  std::cout << "✓ PASS: Node 2 voltage correct" << std::endl;
+  EXPECT_NEAR(voltage_node2, expected_voltage_node2, tolerance)
+      << "Node 2 voltage should match voltage divider calculation";
 
   // Verify current
-  std::cout << "\nCurrent through V1: " << current_v1
-            << " A (expected: " << expected_current << " A)" << std::endl;
-  if (std::abs(current_v1 - expected_current) >
-      tolerance * std::abs(expected_current)) {
-    std::cerr << "✗ FAIL: Current out of tolerance" << std::endl;
-    return false;
-  }
-  std::cout << "✓ PASS: Current correct" << std::endl;
-
-  return true;
-}
-
-int main() {
-  std::cout << "====================================" << std::endl;
-  std::cout << "Circuit Simulator Test Suite" << std::endl;
-  std::cout << "====================================" << std::endl;
-
-  bool all_passed = true;
-
-  // Run test
-  if (!test_voltage_divider()) {
-    all_passed = false;
-  }
-
-  // Summary
-  std::cout << "\n====================================" << std::endl;
-  if (all_passed) {
-    std::cout << "✓ ALL TESTS PASSED" << std::endl;
-    std::cout << "====================================" << std::endl;
-    return 0;
-  } else {
-    std::cout << "✗ SOME TESTS FAILED" << std::endl;
-    std::cout << "====================================" << std::endl;
-    return 1;
-  }
+  EXPECT_NEAR(current_v1, expected_current,
+              tolerance * std::abs(expected_current))
+      << "Current through voltage source should match Ohm's law";
 }

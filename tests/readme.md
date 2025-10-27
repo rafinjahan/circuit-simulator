@@ -1,6 +1,7 @@
 # Test files
 
-This folder contains unit and integration tests for the circuit simulator.
+This folder contains unit and integration tests for the circuit simulator using
+GoogleTest framework.
 
 ## Running Tests
 
@@ -13,12 +14,21 @@ make
 ctest --output-on-failure
 ```
 
-### Run individual test:
+### Run tests directly with GoogleTest:
 
 ```bash
-./test_voltage_divider
-./test_series_resistors
+cd build
+./circuit_tests                      # Run all tests
+./circuit_tests --gtest_filter=*     # Run all tests
+./circuit_tests --gtest_filter=CircuitTest.VoltageDivider  # Run specific test
 ```
+
+### GoogleTest Features:
+
+- **EXPECT_NEAR**: For floating-point comparisons with tolerance
+- **ASSERT_NO_THROW**: Ensures parsing/solving doesn't crash
+- **Test Discovery**: CTest automatically discovers all GoogleTest tests
+- **Detailed Output**: Clear test names and failure messages
 
 # Unit Tests
 

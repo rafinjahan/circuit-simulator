@@ -50,6 +50,15 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Odeint
 )
 
+# --- GoogleTest Setup ---
+# Disable GoogleTest install to avoid polluting system
+set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+# Use C++17 for GoogleTest as well
+set(CMAKE_CXX_STANDARD 17)
+
+# Add GoogleTest subdirectory
+add_subdirectory(libs/googletest)
+
 # --- Tests ---
 enable_testing()
 
@@ -64,36 +73,24 @@ set(TEST_COMMON_SOURCES
     src/components/CurrentSource.cpp
 )
 
-# Voltage Divider Test
-add_executable(test_voltage_divider
+# Single test executable with all tests
+add_executable(circuit_tests
     tests/test_voltage_divider.cpp
-    ${TEST_COMMON_SOURCES}
-)
-
-target_include_directories(test_voltage_divider PRIVATE
-    "${CMAKE_SOURCE_DIR}/src"
-)
-
-target_link_libraries(test_voltage_divider PRIVATE
-    Eigen
-    Odeint
-)
-
-add_test(NAME VoltageDidividerTest COMMAND test_voltage_divider)
-
-# Series Resistors Test
-add_executable(test_series_resistors
     tests/test_series_resistors.cpp
     ${TEST_COMMON_SOURCES}
 )
 
-target_include_directories(test_series_resistors PRIVATE
+target_include_directories(circuit_tests PRIVATE
     "${CMAKE_SOURCE_DIR}/src"
 )
 
-target_link_libraries(test_series_resistors PRIVATE
+target_link_libraries(circuit_tests PRIVATE
     Eigen
     Odeint
+    gtest
+    gtest_main
 )
 
-add_test(NAME SeriesResistorsTest COMMAND test_series_resistors)
+# Discover tests automatically
+include(GoogleTest)
+gtest_discover_tests(circuit_tests)
