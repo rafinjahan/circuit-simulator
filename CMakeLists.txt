@@ -49,3 +49,51 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Eigen
     Odeint
 )
+
+# --- Tests ---
+enable_testing()
+
+# Test sources (without main.cpp)
+set(TEST_COMMON_SOURCES
+    src/Circuit.cpp
+    src/MNASolver.cpp
+    src/components/Resistor.cpp
+    src/components/Capacitor.cpp
+    src/components/Inductor.cpp
+    src/components/VoltageSource.cpp
+    src/components/CurrentSource.cpp
+)
+
+# Voltage Divider Test
+add_executable(test_voltage_divider
+    tests/test_voltage_divider.cpp
+    ${TEST_COMMON_SOURCES}
+)
+
+target_include_directories(test_voltage_divider PRIVATE
+    "${CMAKE_SOURCE_DIR}/src"
+)
+
+target_link_libraries(test_voltage_divider PRIVATE
+    Eigen
+    Odeint
+)
+
+add_test(NAME VoltageDidividerTest COMMAND test_voltage_divider)
+
+# Series Resistors Test
+add_executable(test_series_resistors
+    tests/test_series_resistors.cpp
+    ${TEST_COMMON_SOURCES}
+)
+
+target_include_directories(test_series_resistors PRIVATE
+    "${CMAKE_SOURCE_DIR}/src"
+)
+
+target_link_libraries(test_series_resistors PRIVATE
+    Eigen
+    Odeint
+)
+
+add_test(NAME SeriesResistorsTest COMMAND test_series_resistors)
