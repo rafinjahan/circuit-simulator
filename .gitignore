@@ -52,7 +52,3 @@ build
 .cache
 
 .DS_Store
-
-# Ignore ImGui and ImGui-SFML (not needed for current implementation)
-libs/imgui/
-libs/imgui-sfml/

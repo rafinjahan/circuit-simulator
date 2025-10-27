@@ -22,6 +22,47 @@ target_include_directories(Odeint INTERFACE
     "${CMAKE_SOURCE_DIR}/libs/odeint-v2/include"
 )
 
+# --- SFML ---
+find_package(SFML 2.5 COMPONENTS graphics window system REQUIRED)
+
+# --- ImGui Setup ---
+set(IMGUI_DIR "${CMAKE_SOURCE_DIR}/libs/imgui")
+set(IMGUI_SOURCES
+    ${IMGUI_DIR}/imgui.cpp
+    ${IMGUI_DIR}/imgui_demo.cpp
+    ${IMGUI_DIR}/imgui_draw.cpp
+    ${IMGUI_DIR}/imgui_tables.cpp
+    ${IMGUI_DIR}/imgui_widgets.cpp
+)
+
+# --- ImGui-SFML Setup ---
+set(IMGUI_SFML_DIR "${CMAKE_SOURCE_DIR}/libs/imgui-sfml")
+set(IMGUI_SFML_SOURCES
+    ${IMGUI_SFML_DIR}/imgui-SFML.cpp
+)
+
+# Create ImGui+SFML library
+add_library(ImGui-SFML STATIC
+    ${IMGUI_SOURCES}
+    ${IMGUI_SFML_SOURCES}
+)
+
+target_include_directories(ImGui-SFML PUBLIC
+    ${IMGUI_DIR}
+    ${IMGUI_SFML_DIR}
+)
+
+target_link_libraries(ImGui-SFML PUBLIC
+    sfml-graphics
+    sfml-window
+    sfml-system
+    GL  # OpenGL for rendering
+)
+
+target_compile_definitions(ImGui-SFML PUBLIC
+    IMGUI_USER_CONFIG="${IMGUI_SFML_DIR}/imconfig-SFML.h"
+)
+
 # --- Project Sources ---
 set(PROJECT_SOURCES
     src/main.cpp
@@ -48,6 +89,11 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 target_link_libraries(${PROJECT_NAME} PRIVATE
     Eigen
     Odeint
+    # Uncomment these when you want to use ImGui:
+    # ImGui-SFML
+    # sfml-graphics
+    # sfml-window
+    # sfml-system
 )
 
 # --- GoogleTest Setup ---
