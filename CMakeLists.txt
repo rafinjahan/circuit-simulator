@@ -23,7 +23,24 @@ target_include_directories(Odeint INTERFACE
 )
 
 # --- SFML ---
-find_package(SFML 2.5 COMPONENTS graphics window system REQUIRED)
+include(FetchContent)
+
+# Pull SFML 2.6.1 at configure time (>= 2.5 as you requested, still 2.x)
+FetchContent_Declare(
+  SFML2
+  GIT_REPOSITORY https://github.com/SFML/SFML.git
+  GIT_TAG        2.6.1
+)
+# Optional: speed up build / avoid unused libs
+set(SFML_BUILD_AUDIO   OFF CACHE BOOL "" FORCE)
+set(SFML_BUILD_NETWORK OFF CACHE BOOL "" FORCE)
+set(SFML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SFML_BUILD_TEST_SUITE OFF CACHE BOOL "" FORCE)
+
+FetchContent_MakeAvailable(SFML2)
+
+# --- OpenGL (needed by ImGui-SFML on macOS/arm64) ---
+find_package(OpenGL REQUIRED)
 
 # --- ImGui Setup ---
 set(IMGUI_DIR "${CMAKE_SOURCE_DIR}/libs/imgui")
@@ -56,8 +73,13 @@ target_link_libraries(ImGui-SFML PUBLIC
     sfml-graphics
     sfml-window
     sfml-system
-    GL  # OpenGL for rendering
+    OpenGL::GL            # <--- this is the important part
 )
+
+# macOS sometimes prefers the framework name explicitly
+if(APPLE)
+    target_link_libraries(ImGui-SFML PUBLIC "-framework OpenGL")
+endif()
 
 target_compile_definitions(ImGui-SFML PUBLIC
     IMGUI_USER_CONFIG="${IMGUI_SFML_DIR}/imconfig-SFML.h"
@@ -89,11 +111,10 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 target_link_libraries(${PROJECT_NAME} PRIVATE
     Eigen
     Odeint
-    # Uncomment these when you want to use ImGui:
-    # ImGui-SFML
-    # sfml-graphics
-    # sfml-window
-    # sfml-system
+    ImGui-SFML
+    sfml-graphics
+    sfml-window
+    sfml-system
 )
 
 # --- GoogleTest Setup ---
