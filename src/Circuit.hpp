@@ -8,6 +8,11 @@
 #include "components/Capacitor.hpp"
 #include "components/Inductor.hpp"
 #include "components/VoltageSource.hpp"
+#include "components/CurrentSource.hpp"
+#include "components/VCCS.hpp"
+#include "components/VCVS.hpp"
+#include "components/CCCS.hpp"
+#include "components/CCVS.hpp"
 
 class Circuit {
 public:
@@ -19,6 +24,8 @@ public:
     void addInductor(const std::string& name, double ind, int n1, int n2);
     void addVoltageSource(const std::string& name, double voltage, int n1, int n2);
     void addCurrentSource(const std::string& name, double current, int n1, int n2);
+    void addVCCS(const std::string& name, int n_plus, int n_minus, int nc_plus, int nc_minus, double gain);
+    void addVCVS(const std::string& name, int n_plus, int n_minus, int nc_plus, int nc_minus, double gain);
 
     // --- Netlist Parsing ---
     // Parses a multi-line string in ngspice netlist format.
@@ -28,15 +35,17 @@ public:
     int getNodeCount() const { return _node_count; }
     int getVoltageSourceCount() const { return _vsource_count; }
     int getInductorCount() const { return _inductor_count; }
+    int getVCVSCount() const { return _vcvs_count; }
     const std::vector<std::unique_ptr<Component>>& getComponents() const {
         return _components;
     }
 
 private:
-    void updateNodeCount(int n1, int n2);
+    void updateNodeCount(const std::vector<int>& nodes);
 
     std::vector<std::unique_ptr<Component>> _components; // Components vector
     int _node_count = 0;
     int _vsource_count = 0;
     int _inductor_count = 0;
+    int _vcvs_count = 0;
 };

@@ -4,7 +4,7 @@
 Eigen::VectorXd MNASolver::solveDC(Circuit& circuit) {
     // --- Step 1: Determine the size of the MNA system ---
     const int num_nodes = circuit.getNodeCount();
-    const int num_extra_vars = circuit.getVoltageSourceCount() + circuit.getInductorCount();
+    const int num_extra_vars = circuit.getVoltageSourceCount() + circuit.getInductorCount() + circuit.getVCVSCount();
     const int matrix_size = num_nodes + num_extra_vars;
 
     std::cout << "Starting DC Analysis..." << std::endl;
@@ -28,6 +28,10 @@ Eigen::VectorXd MNASolver::solveDC(Circuit& circuit) {
         auto* inductor = dynamic_cast<Inductor*>(comp.get());
         if (inductor) {
             inductor->setCurrentIndex(current_idx++);
+        }
+        auto* vcvs = dynamic_cast<VCVS*>(comp.get());
+        if (vcvs) {
+            vcvs->setCurrentIndex(current_idx++);
         }
     }
 

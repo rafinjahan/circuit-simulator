@@ -1,0 +1,16 @@
+#pragma once
+#include "Component.hpp"
+
+// G-Source: Voltage Controlled Current Source
+// Netlist: Gname n+ n- nc+ nc- gain
+class VCCS : public Component {
+public:
+    VCCS(const std::string& name, int n_plus, int n_minus, int nc_plus, int nc_minus, double gain)
+        : Component(name, {n_plus, n_minus, nc_plus, nc_minus}), _transconductance(gain) {}
+
+    void stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const override;
+    void stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega) const override;
+
+private:
+    double _transconductance; // Gain g (A/V)
+};

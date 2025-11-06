@@ -3,38 +3,52 @@
 #include <algorithm>
 #include <iostream>
 #include "Utils.hpp"
-#include "components/CurrentSource.hpp"
 
-void Circuit::updateNodeCount(int n1, int n2) {
-    _node_count = std::max({_node_count, n1, n2});
+void Circuit::updateNodeCount(const std::vector<int>& nodes) {
+    for (int node_idx : nodes) {
+        if (node_idx > _node_count) {
+            _node_count = node_idx;
+        }
+    }
 }
 
 // --- Public Methods for Programmatic Building ---
 void Circuit::addResistor(const std::string& name, double r, int n1, int n2) {
     _components.push_back(std::make_unique<Resistor>(name, r, n1, n2));
-    updateNodeCount(n1, n2);
+    updateNodeCount({n1, n2});
 }
 
 void Circuit::addCapacitor(const std::string& name, double c, int n1, int n2) {
     _components.push_back(std::make_unique<Capacitor>(name, c, n1, n2));
-    updateNodeCount(n1, n2);
+    updateNodeCount({n1, n2});
 }
 
 void Circuit::addInductor(const std::string& name, double l, int n1, int n2) {
     _components.push_back(std::make_unique<Inductor>(name, l, n1, n2));
-    updateNodeCount(n1, n2);
+    updateNodeCount({n1, n2});
     _inductor_count++;
 }
 
 void Circuit::addVoltageSource(const std::string& name, double v, int n1, int n2) {
     _components.push_back(std::make_unique<VoltageSource>(name, v, n1, n2));
-    updateNodeCount(n1, n2);
+    updateNodeCount({n1, n2});
     _vsource_count++;
 }
 
 void Circuit::addCurrentSource(const std::string& name, double i, int n1, int n2) {
     _components.push_back(std::make_unique<CurrentSource>(name, i, n1, n2));
-    updateNodeCount(n1, n2);
+    updateNodeCount({n1, n2});
+}
+
+void Circuit::addVCCS(const std::string& name, int n_plus, int n_minus, int nc_plus, int nc_minus, double gain) {
+    _components.push_back(std::make_unique<VCCS>(name, n_plus, n_minus, nc_plus, nc_minus, gain));
+    updateNodeCount({n_plus, n_minus, nc_plus, nc_minus});
+}
+
+void Circuit::addVCVS(const std::string& name, int n_plus, int n_minus, int nc_plus, int nc_minus, double gain) {
+    _components.push_back(std::make_unique<VCVS>(name, n_plus, n_minus, nc_plus, nc_minus, gain));
+    updateNodeCount({n_plus, n_minus, nc_plus, nc_minus});
+    _vcvs_count++; // Increment the new counter
 }
 
 // --- Public Method for Netlist Parsing ---
@@ -74,12 +88,28 @@ void Circuit::parseNetlist(const std::string& netlist_content) {
                     addCurrentSource(name, parseValue(val_str), std::stoi(n1_str), std::stoi(n2_str));
                     break;
                 case 'C':
-                     line_ss >> name >> n1_str >> n2_str >> val_str;
+                    line_ss >> name >> n1_str >> n2_str >> val_str;
                     addCapacitor(name, parseValue(val_str), std::stoi(n1_str), std::stoi(n2_str));
                     break;
                 case 'L':
-                     line_ss >> name >> n1_str >> n2_str >> val_str;
+                    line_ss >> name >> n1_str >> n2_str >> val_str;
                     addInductor(name, parseValue(val_str), std::stoi(n1_str), std::stoi(n2_str));
+                    break;
+                case 'G':
+                    {
+                        std::string nc_plus_str, nc_minus_str;
+                        line_ss >> name >> n1_str >> n2_str >> nc_plus_str >> nc_minus_str >> val_str;
+                        addVCCS(name, std::stoi(n1_str), std::stoi(n2_str), 
+                                    std::stoi(nc_plus_str), std::stoi(nc_minus_str), parseValue(val_str));
+                    }
+                    break;
+                case 'E':
+                    {
+                        std::string nc_plus_str, nc_minus_str;
+                        line_ss >> name >> n1_str >> n2_str >> nc_plus_str >> nc_minus_str >> val_str;
+                        addVCVS(name, std::stoi(n1_str), std::stoi(n2_str),
+                                    std::stoi(nc_plus_str), std::stoi(nc_minus_str), parseValue(val_str));
+                    }
                     break;
                 default:
                     std::cerr << "Warning: Skipping unsupported component type: " << type << std::endl;
