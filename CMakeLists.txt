@@ -75,7 +75,7 @@ set(PROJECT_SOURCES
     src/components/CurrentSource.cpp
 )
 
-# --- Executable Target ---
+# --- Executable Target (Backend CLI) ---
 add_executable(${PROJECT_NAME} ${PROJECT_SOURCES})
 
 # --- Target Properties ---
@@ -89,11 +89,44 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 target_link_libraries(${PROJECT_NAME} PRIVATE
     Eigen
     Odeint
-    # Uncomment these when you want to use ImGui:
+)
+
+# --- GUI Executable Target ---
+add_executable(circuit_gui
+    src/main_gui.cpp
+    src/Application.cpp
+    src/Terminal.cpp
+    # TODO: Add GUI source files as you create them:
+    # src/Application.cpp
+    # src/SchematicEditor.cpp
+    # src/CircuitController.cpp
+    # src/GUI_Component.cpp
+    # src/GUI_Resistor.cpp
+    # src/GUI_VoltageSource.cpp
+    # src/GUI_Wire.cpp
+    
+    # Include backend sources (needed for simulation)
+    src/Circuit.cpp
+    src/MNASolver.cpp
+    src/components/Resistor.cpp
+    src/components/Capacitor.cpp
+    src/components/Inductor.cpp
+    src/components/VoltageSource.cpp
+    src/components/CurrentSource.cpp
+)
+
+target_include_directories(circuit_gui PRIVATE
+    "${CMAKE_SOURCE_DIR}/src"
+)
+
+target_link_libraries(circuit_gui PRIVATE
+    Eigen
+    Odeint
+    sfml-graphics
+    sfml-window
+    sfml-system
+    # Optional: Add ImGui-SFML if you want to use it for UI elements
     # ImGui-SFML
-    # sfml-graphics
-    # sfml-window
-    # sfml-system
 )
 
 # --- GoogleTest Setup ---
