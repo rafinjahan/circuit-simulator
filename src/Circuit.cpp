@@ -51,6 +51,17 @@ void Circuit::addVCVS(const std::string& name, int n_plus, int n_minus, int nc_p
     _vcvs_count++; // Increment the new counter
 }
 
+void Circuit::addCCCS(const std::string& name, int n_plus, int n_minus, const std::string& v_control_name, double gain) {
+    _components.push_back(std::make_unique<CCCS>(name, n_plus, n_minus, v_control_name, gain));
+    updateNodeCount({n_plus, n_minus});
+}
+
+void Circuit::addCCVS(const std::string& name, int n_plus, int n_minus, const std::string& v_control_name, double gain) {
+    _components.push_back(std::make_unique<CCVS>(name, n_plus, n_minus, v_control_name, gain));
+    updateNodeCount({n_plus, n_minus});
+    _ccvs_count++;
+}
+
 // --- Public Method for Netlist Parsing ---
 void Circuit::parseNetlist(const std::string& netlist_content) {
     std::stringstream ss(netlist_content);
@@ -109,6 +120,20 @@ void Circuit::parseNetlist(const std::string& netlist_content) {
                         line_ss >> name >> n1_str >> n2_str >> nc_plus_str >> nc_minus_str >> val_str;
                         addVCVS(name, std::stoi(n1_str), std::stoi(n2_str),
                                     std::stoi(nc_plus_str), std::stoi(nc_minus_str), parseValue(val_str));
+                    }
+                    break;
+                case 'F':
+                    {
+                        std::string v_control_name;
+                        line_ss >> name >> n1_str >> n2_str >> v_control_name >> val_str;
+                        addCCCS(name, std::stoi(n1_str), std::stoi(n2_str), v_control_name, parseValue(val_str));
+                    }
+                    break;
+                case 'H':
+                    {
+                        std::string v_control_name;
+                        line_ss >> name >> n1_str >> n2_str >> v_control_name >> val_str;
+                        addCCVS(name, std::stoi(n1_str), std::stoi(n2_str), v_control_name, parseValue(val_str));
                     }
                     break;
                 default:

@@ -8,8 +8,8 @@ public:
     VoltageSource(const std::string& name, double voltage, int n_plus, int n_minus)
         : Component(name, {n_plus, n_minus}), _voltage(voltage) {}
 
-    void stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const override;
-    void stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega) const override;
+    void stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map) const override;
+    void stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega, const std::map<std::string, int>& name_map) const override;
 
     // The solver will assign an index for the new current variable this
     // source introduces. This method allows the solver to inform the component

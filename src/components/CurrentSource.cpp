@@ -1,6 +1,6 @@
 #include "CurrentSource.hpp"
 
-void CurrentSource::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const {
+void CurrentSource::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map) const {
     const int n_plus = _nodes[0];
     const int n_minus = _nodes[1];
 
@@ -12,6 +12,6 @@ void CurrentSource::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const {
     }
 }
 
-void CurrentSource::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega) const {
+void CurrentSource::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega, const std::map<std::string, int>& name_map) const {
 
 }

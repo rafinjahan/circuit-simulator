@@ -1,6 +1,6 @@
 #include "VCCS.hpp"
 
-void VCCS::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const {
+void VCCS::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map) const {
     const int n_plus = _nodes[0];
     const int n_minus = _nodes[1];
     const int nc_plus = _nodes[2];
@@ -24,7 +24,7 @@ void VCCS::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const {
     }
 }
 
-void VCCS::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega) const {
+void VCCS::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega, const std::map<std::string, int>& name_map) const {
     const int n_plus = _nodes[0];
     const int n_minus = _nodes[1];
     const int nc_plus = _nodes[2];

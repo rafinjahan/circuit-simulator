@@ -5,8 +5,6 @@
 
 #include "Circuit.hpp"
 #include "MNASolver.hpp"
-#include "components/VoltageSource.hpp"
-#include "components/Inductor.hpp"
 
 int main() {
     // Define the circuit using an ngspice-compatible netlist format.

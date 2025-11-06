@@ -2,6 +2,8 @@
 
 #include <string>
 #include <vector>
+#include <complex>
+#include <map>
 #include <Eigen/Dense>
 
 // Abstract base class for any circuit component.
@@ -15,10 +17,10 @@ public:
     virtual ~Component() = default;
 
     // Pure virtual function for DC analysis (real matrices).
-    virtual void stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const = 0;
+    virtual void stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map) const = 0;
 
     // Pure virtual function for AC analysis (complex matrices).
-    virtual void stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega) const = 0;
+    virtual void stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega, const std::map<std::string, int>& name_map) const = 0;
 
     // Getters
     const std::string& getName() const { return _name; }

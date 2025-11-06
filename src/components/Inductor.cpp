@@ -1,7 +1,7 @@
 #include "Inductor.hpp"
 #include <stdexcept>
 
-void Inductor::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const {
+void Inductor::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map) const {
     if (_current_idx < 0) {
         throw std::runtime_error(
             "Solver has not assigned a current index to inductor " + _name);
@@ -31,6 +31,6 @@ void Inductor::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const {
     }
 }
 
-void Inductor::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega) const {
+void Inductor::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega, const std::map<std::string, int>& name_map) const {
 
 }

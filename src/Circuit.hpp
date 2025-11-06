@@ -26,6 +26,8 @@ public:
     void addCurrentSource(const std::string& name, double current, int n1, int n2);
     void addVCCS(const std::string& name, int n_plus, int n_minus, int nc_plus, int nc_minus, double gain);
     void addVCVS(const std::string& name, int n_plus, int n_minus, int nc_plus, int nc_minus, double gain);
+    void addCCCS(const std::string& name, int n_plus, int n_minus, const std::string& v_control_name, double gain);
+    void addCCVS(const std::string& name, int n_plus, int n_minus, const std::string& v_control_name, double gain);
 
     // --- Netlist Parsing ---
     // Parses a multi-line string in ngspice netlist format.
@@ -36,6 +38,7 @@ public:
     int getVoltageSourceCount() const { return _vsource_count; }
     int getInductorCount() const { return _inductor_count; }
     int getVCVSCount() const { return _vcvs_count; }
+    int getCCVSCount() const { return _ccvs_count; }
     const std::vector<std::unique_ptr<Component>>& getComponents() const {
         return _components;
     }
@@ -48,4 +51,5 @@ private:
     int _vsource_count = 0;
     int _inductor_count = 0;
     int _vcvs_count = 0;
+    int _ccvs_count = 0;
 };

@@ -1,6 +1,6 @@
 #include "Resistor.hpp"
 
-void Resistor::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const {
+void Resistor::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map) const {
     const int n1 = _nodes[0];
     const int n2 = _nodes[1];
     const double g = 1.0 / _resistance; // Conductance g
@@ -20,6 +20,6 @@ void Resistor::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const {
     }
 }
 
-void Resistor::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega) const {
+void Resistor::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega, const std::map<std::string, int>& name_map) const {
 
 }

@@ -4,7 +4,7 @@
 Eigen::VectorXd MNASolver::solveDC(Circuit& circuit) {
     // --- Step 1: Determine the size of the MNA system ---
     const int num_nodes = circuit.getNodeCount();
-    const int num_extra_vars = circuit.getVoltageSourceCount() + circuit.getInductorCount() + circuit.getVCVSCount();
+    const int num_extra_vars = circuit.getVoltageSourceCount() + circuit.getInductorCount() + circuit.getVCVSCount() + circuit.getCCVSCount();
     const int matrix_size = num_nodes + num_extra_vars;
 
     std::cout << "Starting DC Analysis..." << std::endl;
@@ -18,26 +18,42 @@ Eigen::VectorXd MNASolver::solveDC(Circuit& circuit) {
     // --- Step 3: Assign indices to voltage sources and inductors ---
     // These components add new rows/columns to the MNA matrix, so we must
     // tell each one which row/column it corresponds to.
+    std::map<std::string, int> current_name_map;
     int current_idx = num_nodes;
+
     for (const auto& comp : circuit.getComponents()) {
         auto* vsource = dynamic_cast<VoltageSource*>(comp.get());
         if (vsource) {
-            vsource->setCurrentIndex(current_idx++);
+            vsource->setCurrentIndex(current_idx);
+            current_name_map[vsource->getName()] = current_idx;
+            current_idx++;
             continue;
         }
         auto* inductor = dynamic_cast<Inductor*>(comp.get());
         if (inductor) {
-            inductor->setCurrentIndex(current_idx++);
+            inductor->setCurrentIndex(current_idx);
+            current_name_map[inductor->getName()] = current_idx;
+            current_idx++;
+            continue;
         }
         auto* vcvs = dynamic_cast<VCVS*>(comp.get());
         if (vcvs) {
-            vcvs->setCurrentIndex(current_idx++);
+            vcvs->setCurrentIndex(current_idx);
+            current_name_map[vcvs->getName()] = current_idx;
+            current_idx++;
+            continue;
+        }
+        auto* ccvs = dynamic_cast<CCVS*>(comp.get());
+        if (ccvs) {
+            ccvs->setCurrentIndex(current_idx);
+            current_name_map[ccvs->getName()] = current_idx;
+            current_idx++;
         }
     }
 
     // --- Step 4: Stamp each component onto the matrices ---
     for (const auto& comp : circuit.getComponents()) {
-        comp->stampDC(A, z);
+        comp->stampDC(A, z, current_name_map);
     }
     
     // --- Step 5: Solve the linear system A*x = z ---

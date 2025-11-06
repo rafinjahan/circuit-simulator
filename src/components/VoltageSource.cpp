@@ -1,7 +1,7 @@
 #include "VoltageSource.hpp"
 #include <stdexcept>
 
-void VoltageSource::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const {
+void VoltageSource::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map) const {
     if (_current_idx < 0) {
         throw std::runtime_error(
             "Solver has not assigned a current index to voltage source " + _name);
@@ -33,6 +33,6 @@ void VoltageSource::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const {
     z(idx) += _voltage;
 }
 
-void VoltageSource::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega) const {
+void VoltageSource::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega, const std::map<std::string, int>& name_map) const {
 
 }

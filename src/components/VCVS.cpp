@@ -1,7 +1,7 @@
 #include "VCVS.hpp"
 #include <stdexcept>
 
-void VCVS::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const {
+void VCVS::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map) const {
     if (_current_idx < 0) {
         throw std::runtime_error("Solver has not assigned a current index to VCVS " + _name);
     }
@@ -27,7 +27,7 @@ void VCVS::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const {
     if (nc_minus != 0) { A(idx, nc_minus - 1) += e; }
 }
 
-void VCVS::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega) const {
+void VCVS::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega, const std::map<std::string, int>& name_map) const {
     if (_current_idx < 0) {
         throw std::runtime_error("Solver has not assigned a current index to VCVS " + _name);
     }
