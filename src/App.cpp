@@ -1,38 +1,37 @@
 #include <SFML/Graphics.hpp>
+#include <cmath>
+#include <map>
+#include <string>
+#include <vector>
 
 #include "Circuit.hpp"
 #include "MNASolver.hpp"
 #include "imgui-SFML.h"
 #include "imgui.h"
+#include "imgui_internal.h"
+
 class App {
- private:
- private:
-  std::map<Component*, ImVec2> componentPositions;
-  Eigen::VectorXd solution_;
-
-  sf::RenderWindow window;
-  sf::Clock deltaClock;  // Add clock for delta time
-  bool isFullScreen;
-  ImVec2 windowSize;
-  bool measureRMS = false;
-  bool measureMean = false;
-  bool measureMax = false;
-  bool measureMin = false;
-  bool showGraph = false;
-
  public:
-  Circuit circuit;
-  App() : isFullScreen(false) {
-    window.create(sf::VideoMode(1280, 720),
-                  "Circuit Simulator");  // Use specific resolution
-    window.setFramerateLimit(60);        // Set framerate limit
-    // ImGui-SFML init can be [[nodiscard]], so check it:
+  App()
+      : isFullScreen(false),
+        measureRMS(false),
+        measureMean(false),
+        measureMax(false),
+        measureMin(false),
+        showGraph(false),
+        wireMode(false),
+        isDrawingWire(false) {
+    window.create(sf::VideoMode(1280, 720), "Circuit Simulator");
+    window.setFramerateLimit(60);
+
     if (!ImGui::SFML::Init(window)) {
-      // handle error somehow — for now just close the window
       window.close();
     }
+
     windowSize = ImVec2(window.getSize().x, window.getSize().y);
   }
+
+  ~App() { ImGui::SFML::Shutdown(); }
 
   void run() {
     while (window.isOpen()) {
@@ -42,17 +41,49 @@ class App {
     }
   }
 
-  ~App() { ImGui::SFML::Shutdown(); }
+ private:
+  // state
+  std::map<Component*, ImVec2> componentPositions;
+  Eigen::VectorXd solution_;
+
+  sf::RenderWindow window;
+  sf::Clock deltaClock;
+  bool isFullScreen;
+  ImVec2 windowSize;
+
+  // measurement toggles
+  bool measureRMS;
+  bool measureMean;
+  bool measureMax;
+  bool measureMin;
+  bool showGraph;
+
+  // wire drawing (single source of truth!)
+  bool wireMode;
+  bool isDrawingWire;
+  ImVec2 wireStart;
+
+  // NEW: wire endpoints attached to component legs
+  struct WireEndpoint {
+    Component* comp = nullptr;
+    int leg = 0;  // 0 = left, 1 = right
+  };
+  struct Wire {
+    WireEndpoint a;
+    WireEndpoint b;
+  };
+  std::vector<Wire> completedWires;  // now stores attached wires
+
+ public:
+  Circuit circuit;
 
  private:
   void handleEvents() {
     sf::Event event;
     while (window.pollEvent(event)) {
-      ImGui::SFML::ProcessEvent(window,
-                                event);  // Pass window as first parameter
+      ImGui::SFML::ProcessEvent(window, event);
       if (event.type == sf::Event::Closed) window.close();
 
-      // Handle window resize
       if (event.type == sf::Event::Resized) {
         window.setView(
             sf::View(sf::FloatRect(0, 0, event.size.width, event.size.height)));
@@ -61,39 +92,27 @@ class App {
     }
   }
 
-  //   Menubar:
-  // 	File -> New, Open, Save, Close window
-  // 	              Save -> save canvas drawing in png file
-  // 			Measurements in txt file
-  // 			Graph in png file (if window opened on canvas)
-  // 			** Simulation Ran 	-> all measurements done
-  // -> graph window opened (if selected)
-  // -> Hit save to save in a folder
-  // 	Edit -> Undo, Redo
-  // 	Window -> Exit Full Screen, Full Screen
-  // Help -> click to version.aalto.fi Readme page
-
   void renderMenuBar() {
     if (ImGui::BeginMainMenuBar()) {
       if (ImGui::BeginMenu("File")) {
         if (ImGui::MenuItem("New")) {
-          // Handle New
+          // ...
         }
         if (ImGui::MenuItem("Open")) {
-          // Handle Open
+          // ...
         }
         if (ImGui::BeginMenu("Save")) {
           if (ImGui::MenuItem("Canvas as PNG")) {
-            // Save canvas
+            // ...
           }
           if (ImGui::MenuItem("Measurements as TXT")) {
-            // Save measurements
+            // ...
           }
           if (ImGui::MenuItem("Graph as PNG")) {
-            // Save graph
+            // ...
           }
           if (ImGui::MenuItem("Simulation Results")) {
-            // Save all measurements
+            // ...
           }
           ImGui::EndMenu();
         }
@@ -102,26 +121,28 @@ class App {
         }
         ImGui::EndMenu();
       }
+
       if (ImGui::BeginMenu("Edit")) {
         if (ImGui::MenuItem("Undo")) {
-          // Handle Undo
+          // ...
         }
         if (ImGui::MenuItem("Redo")) {
-          // Handle Redo
+          // ...
         }
         ImGui::EndMenu();
       }
+
       if (ImGui::BeginMenu("Window")) {
         if (ImGui::MenuItem(isFullScreen ? "Exit Full Screen"
                                          : "Full Screen")) {
           isFullScreen = !isFullScreen;
-          // Handle fullscreen toggle
+          // toggle
         }
         ImGui::EndMenu();
       }
+
       if (ImGui::BeginMenu("Help")) {
         if (ImGui::MenuItem("Documentation")) {
-          // Open version.aalto.fi Readme page
           std::string url =
               "https://version.aalto.fi/gitlab/elec-a7151-2023/"
               "circuit-simulator-3/-/blob/main/README.md";
@@ -135,6 +156,7 @@ class App {
         }
         ImGui::EndMenu();
       }
+
       ImGui::EndMainMenuBar();
     }
   }
@@ -146,7 +168,6 @@ class App {
                  ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
                      ImGuiWindowFlags_NoTitleBar);
 
-    // Toolbar buttons
     if (ImGui::Button("Settings")) {
       ImGui::OpenPopup("SettingsPopup");
     }
@@ -161,28 +182,25 @@ class App {
 
     ImGui::SameLine();
     if (ImGui::Button("Play")) {
-      // make runsimulator
       solution_ = MNASolver::solveDC(circuit);
     }
 
     ImGui::SameLine();
     if (ImGui::Button("Zoom In")) {
-      // Handle zoom in
+      // ...
     }
 
-    // Add vertical separator
     ImGui::SameLine();
     ImGui::Separator();
     ImGui::SameLine();
 
-    // Component buttons on the same line
     renderComponentButtons();
 
     ImGui::End();
   }
 
   void renderComponentButtons() {
-    // Component buttons
+    // Resistor
     if (ImGui::Button("Resistor")) {
       ImGui::OpenPopup("ResistorPopup");
     }
@@ -198,8 +216,10 @@ class App {
     }
 
     ImGui::SameLine();
+    // WIRE: no popup, directly start wire mode
     if (ImGui::Button("Wire")) {
-      ImGui::OpenPopup("WirePopup");
+      wireMode = true;
+      isDrawingWire = false;
     }
 
     ImGui::SameLine();
@@ -212,7 +232,7 @@ class App {
       ImGui::OpenPopup("GNDPopup");
     }
 
-    // Popups for each component
+    // popups
     if (ImGui::BeginPopup("ResistorPopup")) {
       ImGui::Text("Add Resistor");
       static char name[32] = "";
@@ -225,12 +245,9 @@ class App {
       ImGui::InputFloat("Value (ohm)", &value);
 
       if (ImGui::Button("Add")) {
-        // Call your addResistor function
-
         circuit.addResistor(name, value, nodeA, nodeB);
         ImGui::CloseCurrentPopup();
       }
-
       ImGui::SameLine();
       if (ImGui::Button("Cancel")) {
         ImGui::CloseCurrentPopup();
@@ -243,16 +260,13 @@ class App {
       static char name[32] = "";
       static int nodeA = 0, nodeB = 0;
       static float value = 0.0f;
-
       ImGui::InputText("Name", name, 32);
       ImGui::InputInt("Node A", &nodeA);
       ImGui::InputInt("Node B", &nodeB);
       ImGui::InputFloat("Value (H)", &value);
 
-      ImGui::Separator();
-
       if (ImGui::Button("Add")) {
-        // Handle adding inductor
+        // circuit.addInductor(...)
         ImGui::CloseCurrentPopup();
       }
       ImGui::SameLine();
@@ -267,38 +281,13 @@ class App {
       static char name[32] = "";
       static int nodeA = 0, nodeB = 0;
       static float value = 0.0f;
-
       ImGui::InputText("Name", name, 32);
       ImGui::InputInt("Node A", &nodeA);
       ImGui::InputInt("Node B", &nodeB);
       ImGui::InputFloat("Value (F)", &value);
 
-      ImGui::Separator();
-
       if (ImGui::Button("Add")) {
-        // Handle adding capacitor
-        ImGui::CloseCurrentPopup();
-      }
-      ImGui::SameLine();
-      if (ImGui::Button("Cancel")) {
-        ImGui::CloseCurrentPopup();
-      }
-      ImGui::EndPopup();
-    }
-
-    if (ImGui::BeginPopup("WirePopup")) {
-      ImGui::Text("Add Wire");
-      static char name[32] = "";
-      static int nodeA = 0, nodeB = 0;
-
-      ImGui::InputText("Name", name, 32);
-      ImGui::InputInt("Node A", &nodeA);
-      ImGui::InputInt("Node B", &nodeB);
-
-      ImGui::Separator();
-
-      if (ImGui::Button("Add")) {
-        // Handle adding wire
+        // circuit.addCapacitor(...)
         ImGui::CloseCurrentPopup();
       }
       ImGui::SameLine();
@@ -310,20 +299,15 @@ class App {
 
     if (ImGui::BeginPopup("VoltagePopup")) {
       ImGui::Text("Add Voltage Source");
-      // Popups for each component
       static char name[32] = "";
       static int nodeA = 0, nodeB = 0;
       static float value = 0.0f;
-
       ImGui::InputText("Name", name, 32);
       ImGui::InputInt("Node A", &nodeA);
       ImGui::InputInt("Node B", &nodeB);
       ImGui::InputFloat("Value (V)", &value);
 
-      ImGui::Separator();
-
       if (ImGui::Button("Add")) {
-        // Add voltage source
         circuit.addVoltageSource(name, value, nodeA, nodeB);
         ImGui::CloseCurrentPopup();
       }
@@ -338,14 +322,11 @@ class App {
       ImGui::Text("Add Ground");
       static char name[32] = "";
       static int node = 0;
-
       ImGui::InputText("Name", name, 32);
       ImGui::InputInt("Node", &node);
 
-      ImGui::Separator();
-
       if (ImGui::Button("Add")) {
-        // Handle adding ground
+        // circuit.addGround(...)
         ImGui::CloseCurrentPopup();
       }
       ImGui::SameLine();
@@ -363,7 +344,7 @@ class App {
     ImGui::Begin("Components", nullptr,
                  ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
     ImGui::Text("Components");
-    // Add component list here
+
     if (!circuit.getComponents().empty()) {
       for (const auto& comp : circuit.getComponents()) {
         ImGui::Text("%s %d %d %.2f", comp->getName().c_str(),
@@ -372,6 +353,7 @@ class App {
     } else {
       ImGui::Text("No components added");
     }
+
     ImGui::End();
   }
 
@@ -388,14 +370,7 @@ class App {
     ImVec2 canvasSize = ImGui::GetContentRegionAvail();
     ImDrawList* drawList = ImGui::GetWindowDrawList();
 
-    float componentRadius = (5.0f * 96.0f) / (2.0f * 25.4f);
-    float nodeRadius = 3.0f;  // Small dot for node connection points
-
-    // Store component and node positions
-    static std::map<int, ImVec2>
-        nodePositions;  // Position for each node number
-
-    // Initialize component positions
+    // --- init component positions
     int compIndex = 0;
     for (const auto& comp : circuit.getComponents()) {
       if (componentPositions.find(comp.get()) == componentPositions.end()) {
@@ -406,93 +381,276 @@ class App {
       compIndex++;
     }
 
-    // Calculate node positions (average of all components connected to that
-    // node)
+    // map nodes to average positions of connected components
+    static std::map<int, ImVec2> nodePositions;
+    nodePositions.clear();
+
     std::map<int, std::vector<Component*>> nodeToComponents;
     for (const auto& comp : circuit.getComponents()) {
       for (int node : comp->getNodes()) {
         nodeToComponents[node].push_back(comp.get());
       }
     }
-
-    // Calculate average position for each node
-    for (const auto& [node, components] : nodeToComponents) {
-      ImVec2 avgPos(0, 0);
-      for (Component* comp : components) {
-        avgPos.x += componentPositions[comp].x;
-        avgPos.y += componentPositions[comp].y;
+    for (const auto& [node, comps] : nodeToComponents) {
+      ImVec2 avg(0, 0);
+      for (Component* c : comps) {
+        avg.x += componentPositions[c].x;
+        avg.y += componentPositions[c].y;
       }
-      avgPos.x /= components.size();
-      avgPos.y /= components.size();
-      nodePositions[node] = avgPos;
+      avg.x /= comps.size();
+      avg.y /= comps.size();
+      nodePositions[node] = avg;
     }
 
-    // ===== DRAW LINES FROM COMPONENTS TO THEIR NODES =====
+    //
+    // we need component state (pos + rotation) to get leg positions
+    //
+    struct ComponentState {
+      ImVec2 pos;
+      float rotation;
+    };
+    static std::map<Component*, ComponentState> componentStates;
+
+    float componentRadius = 10.0f;
+    float legLength = (10.0f * 96.0f) / 25.4f;  // ~26px
+
+    // collect all leg anchors so wire mode can snap to them
+    struct Anchor {
+      Component* comp;
+      int leg;  // 0 = left, 1 = right
+      ImVec2 pos;
+    };
+    std::vector<Anchor> anchors;
+    anchors.reserve(circuit.getComponents().size() * 2);
+
+    //
+    // DRAGGABLE COMPONENTS + collect anchors
+    //
     for (const auto& comp : circuit.getComponents()) {
-      ImVec2 compPos = componentPositions[comp.get()];
-
-      // Draw line from component to each of its nodes
-      for (int node : comp->getNodes()) {
-        ImVec2 nodePos = nodePositions[node];
-
-        // Draw wire from component to node
-        drawList->AddLine(compPos, nodePos,
-                          IM_COL32(100, 200, 255, 255),  // Light blue wire
-                          2.0f);
-      }
-    }
-
-    // ===== DRAW NODE POINTS =====
-    for (const auto& [node, pos] : nodePositions) {
-      // Draw node as a small circle
-      ImU32 nodeColor = IM_COL32(0, 255, 0, 255);  // Green for nodes
-      if (node == 0) {
-        nodeColor = IM_COL32(128, 128, 128, 255);  // Gray for ground
+      if (componentStates.find(comp.get()) == componentStates.end()) {
+        componentStates[comp.get()] = {componentPositions[comp.get()], 0.0f};
       }
 
-      drawList->AddCircleFilled(pos, nodeRadius, nodeColor);
+      ComponentState& state = componentStates[comp.get()];
+      ImVec2& pos = state.pos;
 
-      // Draw node number
-      char nodeLabel[16];
-      snprintf(nodeLabel, sizeof(nodeLabel), "%d", node);
-      drawList->AddText(ImVec2(pos.x + nodeRadius + 3, pos.y - 7),
-                        IM_COL32(255, 255, 0, 255),  // Yellow text
-                        nodeLabel);
-    }
-
-    // ===== DRAW DRAGGABLE COMPONENTS =====
-    for (const auto& comp : circuit.getComponents()) {
-      ImVec2& pos = componentPositions[comp.get()];
-
-      // Create invisible button for interaction
       std::string label = "##comp" + comp->getName();
       ImGui::SetCursorScreenPos(
           ImVec2(pos.x - componentRadius, pos.y - componentRadius));
       ImGui::InvisibleButton(label.c_str(),
                              ImVec2(componentRadius * 2, componentRadius * 2));
 
-      // Handle dragging
       if (ImGui::IsItemActive() &&
           ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
         pos.x += ImGui::GetIO().MouseDelta.x;
         pos.y += ImGui::GetIO().MouseDelta.y;
       }
 
-      // Change color when hovering or dragging
-      // ImU32 color = IM_COL32(255, 0, 0, 255);
-      // if (ImGui::IsItemHovered()) {
-      //   color = IM_COL32(255, 100, 100, 255);
-      // }
-      // if (ImGui::IsItemActive()) {
-      //   color = IM_COL32(255, 150, 0, 255);
-      // }
+      if (ImGui::IsItemActive() && ImGui::GetIO().KeyCtrl &&
+          ImGui::IsKeyPressed(ImGuiKey_R)) {
+        state.rotation += 90.0f;
+        if (state.rotation >= 360.0f) state.rotation = 0.0f;
+      }
 
-      // Draw the component
+      float angle = state.rotation * 3.14159f / 180.0f;
+      ImVec2 leftEnd(pos.x - componentRadius - legLength, pos.y);
+      ImVec2 rightEnd(pos.x + componentRadius + legLength, pos.y);
+      ImVec2 namePos(pos.x - componentRadius, pos.y - componentRadius - 15);
+
+      auto rotatePoint = [&pos, angle](ImVec2& p) {
+        float s = sin(angle);
+        float co = cos(angle);
+        float dx = p.x - pos.x;
+        float dy = p.y - pos.y;
+        p.x = pos.x + (dx * co - dy * s);
+        p.y = pos.y + (dx * s + dy * co);
+      };
+
+      rotatePoint(leftEnd);
+      rotatePoint(rightEnd);
+      rotatePoint(namePos);
+
       drawList->AddCircleFilled(pos, componentRadius, IM_COL32(255, 0, 0, 255));
+      drawList->AddLine(pos, leftEnd, IM_COL32(255, 0, 0, 255), 2.0f);
+      drawList->AddLine(pos, rightEnd, IM_COL32(255, 0, 0, 255), 2.0f);
+      drawList->AddText(namePos, IM_COL32(255, 255, 255, 255),
+                        comp->getName().c_str());
 
-      // Draw component name
-      drawList->AddText(ImVec2(pos.x + componentRadius + 5, pos.y - 7),
-                        IM_COL32(255, 255, 255, 255), comp->getName().c_str());
+      // collect this component's leg anchors
+      anchors.push_back({comp.get(), 0, leftEnd});
+      anchors.push_back({comp.get(), 1, rightEnd});
+    }
+
+    // ---- WIRE INTERACTION ----
+    // keep these across frames
+    static bool hasStart = false;
+    static bool startIsAnchor = false;
+    static WireEndpoint startAnchor;  // when start is on a component leg
+    static ImVec2 startFreePos;       // when start is just on canvas
+
+    auto getLegPos = [&](Component* compPtr, int leg) -> ImVec2 {
+      auto it = componentStates.find(compPtr);
+      if (it == componentStates.end()) return ImVec2(0, 0);
+      ComponentState st = it->second;
+      ImVec2 pos = st.pos;
+      float angle = st.rotation * 3.14159f / 180.0f;
+      ImVec2 pt;
+      if (leg == 0) {
+        pt = ImVec2(pos.x - componentRadius - legLength, pos.y);
+      } else {
+        pt = ImVec2(pos.x + componentRadius + legLength, pos.y);
+      }
+      float s = sin(angle);
+      float co = cos(angle);
+      float dx = pt.x - pos.x;
+      float dy = pt.y - pos.y;
+      pt.x = pos.x + (dx * co - dy * s);
+      pt.y = pos.y + (dx * s + dy * co);
+      return pt;
+    };
+
+    if (wireMode) {
+      ImVec2 mousePos = ImGui::GetMousePos();
+
+      // ✅ use the canvas area from the top
+      bool mouseInCanvas = (mousePos.x >= canvasPos.x &&
+                            mousePos.x <= canvasPos.x + canvasSize.x &&
+                            mousePos.y >= canvasPos.y &&
+                            mousePos.y <= canvasPos.y + canvasSize.y);
+
+      const float cursorSize = 16.0f;
+      const float SNAP_RADIUS = 28.0f;
+
+      // find nearest anchor (for snap)
+      int nearestIdx = -1;
+      if (mouseInCanvas) {
+        float nearestDist2 = SNAP_RADIUS * SNAP_RADIUS;
+        for (int i = 0; i < (int)anchors.size(); ++i) {
+          float dx = anchors[i].pos.x - mousePos.x;
+          float dy = anchors[i].pos.y - mousePos.y;
+          float d2 = dx * dx + dy * dy;
+          if (d2 < nearestDist2) {
+            nearestDist2 = d2;
+            nearestIdx = i;
+          }
+        }
+      }
+
+      if (mouseInCanvas) {
+        // crosshair
+        drawList->AddLine(ImVec2(mousePos.x - cursorSize, mousePos.y),
+                          ImVec2(mousePos.x + cursorSize, mousePos.y),
+                          IM_COL32(255, 255, 255, 255), 1.0f);
+        drawList->AddLine(ImVec2(mousePos.x, mousePos.y - cursorSize),
+                          ImVec2(mousePos.x, mousePos.y + cursorSize),
+                          IM_COL32(255, 255, 255, 255), 1.0f);
+        ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+
+        // highlight snap anchor
+        if (nearestIdx != -1) {
+          drawList->AddCircleFilled(anchors[nearestIdx].pos, 5.0f,
+                                    IM_COL32(255, 230, 0, 255));
+        }
+
+        // FIRST CLICK: start wire EVEN IF NO ANCHOR
+        if (!isDrawingWire && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+          if (nearestIdx != -1) {
+            startAnchor.comp = anchors[nearestIdx].comp;
+            startAnchor.leg = anchors[nearestIdx].leg;
+            startIsAnchor = true;
+          } else {
+            startFreePos = mousePos;
+            startIsAnchor = false;
+          }
+          isDrawingWire = true;
+          hasStart = true;
+        }
+
+        // PREVIEW
+        if (isDrawingWire && hasStart) {
+          // start position
+          ImVec2 startPos = startIsAnchor
+                                ? getLegPos(startAnchor.comp, startAnchor.leg)
+                                : startFreePos;
+
+          // end position (snap if near anchor)
+          ImVec2 endPos = mousePos;
+          WireEndpoint endAnchor;
+          bool haveEndAnchor = false;
+          if (nearestIdx != -1) {
+            endPos = anchors[nearestIdx].pos;
+            endAnchor.comp = anchors[nearestIdx].comp;
+            endAnchor.leg = anchors[nearestIdx].leg;
+            haveEndAnchor = true;
+          }
+
+          // axis lock
+          float dx = endPos.x - startPos.x;
+          float dy = endPos.y - startPos.y;
+          if (fabsf(dx) >= fabsf(dy))
+            endPos.y = startPos.y;
+          else
+            endPos.x = startPos.x;
+
+          // ALWAYS draw preview
+          drawList->AddLine(startPos, endPos,
+                            haveEndAnchor ? IM_COL32(100, 200, 255, 255)
+                                          : IM_COL32(100, 200, 255, 128),
+                            2.0f);
+
+          // SECOND CLICK: finish
+          if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            // only store if both ends are on components (your old model)
+            if (startIsAnchor && haveEndAnchor &&
+                endAnchor.comp != startAnchor.comp) {
+              Wire w;
+              w.a = startAnchor;
+              w.b = endAnchor;
+              completedWires.push_back(w);
+            }
+            // stop drawing either way
+            isDrawingWire = false;
+            hasStart = false;
+          }
+        }
+
+      } else {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
+      }
+
+      // right click cancels
+      if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+        isDrawingWire = false;
+        hasStart = false;
+        wireMode = false;
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
+      }
+    } else {
+      ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
+    }
+
+    // always draw stored wires, but recompute positions from components
+    for (const auto& w : completedWires) {
+      ImVec2 p1 = getLegPos(w.a.comp, w.a.leg);
+      ImVec2 p2 = getLegPos(w.b.comp, w.b.leg);
+
+      // keep straight 0/90 degrees
+      float dx = p2.x - p1.x;
+      float dy = p2.y - p1.y;
+      if (fabsf(dx) >= fabsf(dy)) {
+        p2.y = p1.y;
+      } else {
+        p2.x = p1.x;
+      }
+
+      drawList->AddLine(p1, p2, IM_COL32(100, 200, 255, 255), 2.0f);
+    }
+
+    // draw node points
+    for (const auto& [node, pos] : nodePositions) {
+      ImU32 nodeColor =
+          (node == 0) ? IM_COL32(128, 128, 128, 255) : IM_COL32(0, 255, 0, 255);
+      drawList->AddCircleFilled(pos, 2.0f, nodeColor);
     }
 
     ImGui::End();
@@ -506,27 +664,29 @@ class App {
     ImGui::Begin("Measurements", nullptr,
                  ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
     ImGui::Text("Measurements");
-    // Add measurement display
+
     if (measureRMS || measureMean || measureMax || measureMin) {
-      // Display voltage measurements for each node
-      const int num_nodes = circuit.getNodeCount();
-      for (int i = 0; i < num_nodes; ++i) {
-        ImGui::Text("Node %d Voltage: %.4f V", (i + 1), solution_(i));
-      }
-
-      // Display current measurements for voltage sources and inductors
-      std::vector<std::string> current_names;
-      for (const auto& comp : circuit.getComponents()) {
-        if (dynamic_cast<VoltageSource*>(comp.get()) ||
-            dynamic_cast<Inductor*>(comp.get())) {
-          current_names.push_back(comp->getName());
+      int num_nodes = circuit.getNodeCount();
+      if (solution_.size() >= num_nodes) {
+        for (int i = 0; i < num_nodes; ++i) {
+          ImGui::Text("Node %d Voltage: %.4f V", (i + 1), solution_(i));
         }
-      }
-
-      int current_idx_offset = num_nodes;
-      for (size_t i = 0; i < current_names.size(); ++i) {
-        ImGui::Text("%s Current: %.4f A", current_names[i].c_str(),
-                    solution_(current_idx_offset + i));
+        std::vector<std::string> current_names;
+        for (const auto& comp : circuit.getComponents()) {
+          if (dynamic_cast<VoltageSource*>(comp.get()) ||
+              dynamic_cast<Inductor*>(comp.get())) {
+            current_names.push_back(comp->getName());
+          }
+        }
+        int current_idx_offset = num_nodes;
+        for (size_t i = 0; i < current_names.size(); ++i) {
+          if (current_idx_offset + (int)i < solution_.size()) {
+            ImGui::Text("%s Current: %.4f A", current_names[i].c_str(),
+                        solution_(current_idx_offset + i));
+          }
+        }
+      } else {
+        ImGui::Text("No simulation data.");
       }
     } else {
       ImGui::Text("No measurements selected");
@@ -540,7 +700,7 @@ class App {
   }
 
   void update() {
-    ImGui::SFML::Update(window, deltaClock.restart());  // Use actual delta time
+    ImGui::SFML::Update(window, deltaClock.restart());
     renderMenuBar();
     renderSimpleToolbar();
     renderComponentBar();
@@ -549,7 +709,7 @@ class App {
   }
 
   void render() {
-    window.clear(sf::Color(45, 45, 48));  // Dark background
+    window.clear(sf::Color(45, 45, 48));
     ImGui::SFML::Render(window);
     window.display();
   }
