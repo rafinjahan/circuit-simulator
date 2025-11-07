@@ -1,0 +1,5 @@
+# Ground Image Placeholder
+Create a PNG image of a ground symbol (triangle with horizontal lines)
+Recommended size: 64x32 pixels
+Background: Transparent
+Color: Black lines

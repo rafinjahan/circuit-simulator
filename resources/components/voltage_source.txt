@@ -1,0 +1,5 @@
+# Voltage Source Image Placeholder
+Create a PNG image of a voltage source symbol (circle with + and - symbols)
+Recommended size: 64x64 pixels (square for circular symbol)
+Background: Transparent
+Color: Black lines
