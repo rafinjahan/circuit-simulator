@@ -80,3 +80,81 @@ into these libraries
 expertise.
 
 **Next TA&group meeting:** 31.10.2025 - 12:00 (Sprint 2 review).
+
+## Meeting Notes - Sprint 2
+
+**Date:** 31.10.2025 – 12:00–12:45  
+**Participants:**
+- Hassan Sayad  
+- Nurgül Gündüz  
+- Rafin Jahan  
+- Thanh Vo  
+**TA:** Toikka Henrik  
+
+---
+
+## 1. Summary of Works (Before Meeting)
+
+| Member | Work Done |
+|---------|------------|
+| **Aykhan Najafov** | Reviewed GUI class responsibilities, and updated Sprint 1 report. |
+| **Hassan Sayad** | Continued GUI implementation; worked on canvas, component placement, and explored grid snapping methods. |
+| **Nurgül Gündüz** | Worked on GUI components assigned from the UML diagram (component rendering). |
+| **Rafin Jahan** | Focused on backend – further developed MNA solver and tested simple RLC circuit simulation. |
+| **Thanh Vo** | Continued work on netlist parser and class integration with the backend solver. |
+| **Group** | Discussed integration plan between GUI and backend modules; reviewed division of GUI classes from previous sprint. |
+
+---
+
+## 2. Challenges & Discussions
+
+### Wiring System Design
+- Main topic of the meeting was how to handle **connections (wires) between components** in the schematic editor.  
+- Several approaches were discussed, such as:  
+  - Node-based connection representation  
+  - Manual linking via wire objects  
+  - Auto-snapping between nearby pins  
+- Team agreed to **experiment with multiple methods** and compare usability before finalizing.
+
+### GUI Grid Implementation
+- Need for a **snap-to-grid system** to align components and wires accurately.  
+- Grid design should be flexible and visually subtle to maintain a clean canvas.
+
+### Project Timeline & Integration
+- TA asked whether the project could be completed on time.  
+- Team confirmed the timeline is **realistic**, provided that wiring logic and GUI–backend integration are completed soon.  
+- Agreed to start integration tests immediately after the wiring prototype is working properly.
+
+---
+
+## 3. Agreed Action Points (Next Steps)
+
+| Member | Task |
+|---------|------|
+| **Hassan Sayad** | Implement Main SFML application class which is connected to Circuit Controller and Schematic Editor |
+| **Nurgül Gündüz** | Implement Schematic Editor class |
+| **Rafin Jahan** | Implement Main SFML application class which is connected to Circuit Controller and Schematic Editor |
+| **Thanh Vo** | Work on the AC Analysis and the Toolbar in frontend. |
+| **Aykhan Najafov** | Work on Schematic Editor. Sprint 2 summary. |
+
+---
+
+## 4. Project Status (After Meeting)
+
+- GUI framework successfully builds; base canvas functional.  
+- Component rendering progressing well.  
+- Wiring design under development – prototype planned before next sprint.  
+- Backend solver (MNA) can simulate simple DC circuits.  
+- Integration phase expected to begin after wiring prototype is stable.  
+
+---
+
+## 5. TO-DOs Summary
+
+- Finalize **wiring implementation approach** before next sprint.  
+- Implement **grid snapping system** in GUI. 
+- Begin **initial GUI–backend integration tests** once wiring prototype is ready.  
+
+---
+
+**Next TA & Group Meeting:** 07.11.2025 – 12:00 (Sprint 3 Planning)
