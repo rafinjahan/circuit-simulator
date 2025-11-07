@@ -9,7 +9,6 @@
 - Thanh Vo
 - **TA:** Toikka Henrik
 
----
 
 ## 1. Summary of Works (Before Meeting)
 
@@ -20,7 +19,6 @@
 | Vo Thanh | Experimented with MNA solver library integration & partially drafted Netlist parser. |
 | Group | Drafted project plan (Word file), but not uploaded to repository yet. No UML class diagram or issue board. |
 
----
 
 ## 2. Challenges & Discussions
 
@@ -46,7 +44,6 @@
 - Sprint 1 tasks must be completed by Sunday.
 - Repository currently has no working code or documentation.
 
----
 
 ## 3. Agreed Action Points (Next Steps)
 
@@ -59,7 +56,6 @@
 | **All Members**   | Explore ImGui + SFML basics individually (at least build a blank canvas). |
 | **All Members**   | Study simple RLC example with modified nodal analysis. |
 | **After GUI Build** | Create GitLab Issue Board (New/Open/Save/Help, toolbar, canvas setup, etc.). |
----
 
 ## 4. Project Status (After meeting)
 - Project plan near finalization.
@@ -81,6 +77,8 @@ expertise.
 
 **Next TA&group meeting:** 31.10.2025 - 12:00 (Sprint 2 review).
 
+---
+
 ## Meeting Notes - Sprint 2
 
 **Date:** 31.10.2025 – 12:00–12:45  
@@ -91,7 +89,6 @@ expertise.
 - Thanh Vo  
 **TA:** Toikka Henrik  
 
----
 
 ## 1. Summary of Works (Before Meeting)
 
@@ -104,7 +101,6 @@ expertise.
 | **Thanh Vo** | Continued work on netlist parser and class integration with the backend solver. |
 | **Group** | Discussed integration plan between GUI and backend modules; reviewed division of GUI classes from previous sprint. |
 
----
 
 ## 2. Challenges & Discussions
 
@@ -125,7 +121,6 @@ expertise.
 - Team confirmed the timeline is **realistic**, provided that wiring logic and GUI–backend integration are completed soon.  
 - Agreed to start integration tests immediately after the wiring prototype is working properly.
 
----
 
 ## 3. Agreed Action Points (Next Steps)
 
@@ -137,7 +132,6 @@ expertise.
 | **Thanh Vo** | Work on the AC Analysis and the Toolbar in frontend. |
 | **Aykhan Najafov** | Work on Schematic Editor. Sprint 2 summary. |
 
----
 
 ## 4. Project Status (After Meeting)
 
@@ -147,7 +141,6 @@ expertise.
 - Backend solver (MNA) can simulate simple DC circuits.  
 - Integration phase expected to begin after wiring prototype is stable.  
 
----
 
 ## 5. TO-DOs Summary
 
@@ -155,6 +148,5 @@ expertise.
 - Implement **grid snapping system** in GUI. 
 - Begin **initial GUI–backend integration tests** once wiring prototype is ready.  
 
----
 
 **Next TA & Group Meeting:** 07.11.2025 – 12:00 (Sprint 3 Planning)
