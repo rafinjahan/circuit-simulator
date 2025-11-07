@@ -10,8 +10,30 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 
+/**
+ * Main Application Class for Circuit Simulator
+ *
+ * This class manages the entire circuit simulation application including:
+ * - SFML window and graphics rendering
+ * - ImGui user interface system
+ * - Circuit component management and visualization
+ * - Interactive wire drawing and component placement
+ * - Grid system for precise component alignment
+ * - Measurement and analysis display
+ *
+ * Architecture:
+ * - Uses SFML for low-level graphics and window management
+ * - Uses ImGui for immediate-mode GUI elements
+ * - Integrates with Circuit/MNASolver for electrical simulation
+ * - Maintains separate areas: menu, toolbar, component list, canvas,
+ * measurements
+ */
 class App {
  public:
+  /**
+   * Constructor - Initializes the application
+   * Sets up SFML window, ImGui integration, and canvas grid system
+   */
   App()
       : isFullScreen(false),
         measureRMS(false),
@@ -29,6 +51,9 @@ class App {
     }
 
     windowSize = ImVec2(window.getSize().x, window.getSize().y);
+
+    // Initialize grid system
+    initCanvasGrids();
   }
 
   ~App() { ImGui::SFML::Shutdown(); }
@@ -42,56 +67,81 @@ class App {
   }
 
  private:
-  // state
-  std::map<Component*, ImVec2> componentPositions;
-  Eigen::VectorXd solution_;
+  // ===== APPLICATION STATE =====
+  std::map<Component*, ImVec2>
+      componentPositions;     // Track component positions on canvas
+  Eigen::VectorXd solution_;  // Current simulation solution vector
 
-  sf::RenderWindow window;
-  sf::Clock deltaClock;
-  bool isFullScreen;
-  ImVec2 windowSize;
+  // ===== SFML GRAPHICS SYSTEM =====
+  sf::RenderWindow window;  // Main application window
+  sf::Clock deltaClock;     // Frame timing for ImGui
+  bool isFullScreen;        // Fullscreen mode toggle
+  ImVec2 windowSize;        // Current window dimensions
 
-  // measurement toggles
-  bool measureRMS;
-  bool measureMean;
-  bool measureMax;
-  bool measureMin;
-  bool showGraph;
+  // ===== MEASUREMENT AND ANALYSIS =====
+  bool measureRMS;   // Show RMS values in measurements
+  bool measureMean;  // Show mean values in measurements
+  bool measureMax;   // Show maximum values in measurements
+  bool measureMin;   // Show minimum values in measurements
+  bool showGraph;    // Display analysis graphs
 
-  // wire drawing (single source of truth!)
-  bool wireMode;
-  bool isDrawingWire;
-  ImVec2 wireStart;
+  // ===== INTERACTIVE WIRE DRAWING SYSTEM =====
+  bool wireMode;       // Currently in wire drawing mode
+  bool isDrawingWire;  // User is actively drawing a wire
+  ImVec2 wireStart;    // Starting position for current wire
 
-  // NEW: wire endpoints attached to component legs
+  // Wire connection system - wires connect to component legs
   struct WireEndpoint {
-    Component* comp = nullptr;
-    int leg = 0;  // 0 = left, 1 = right
+    Component* comp = nullptr;  // Component this endpoint connects to
+    int leg = 0;                // Which leg (0 = left, 1 = right)
   };
   struct Wire {
-    WireEndpoint a;
-    WireEndpoint b;
+    WireEndpoint a;  // First endpoint of wire
+    WireEndpoint b;  // Second endpoint of wire
   };
-  std::vector<Wire> completedWires;  // now stores attached wires
+  std::vector<Wire> completedWires;  // All completed wire connections
+
+  // ===== CANVAS GRID SYSTEM =====
+  int gridSpacing = 20;          // Spacing between grid lines (pixels)
+  bool gridInitialized = false;  // Has grid been initialized after ImGui setup
+  std::vector<sf::RectangleShape> vLines;  // Vertical grid lines for canvas
+  std::vector<sf::RectangleShape> hLines;  // Horizontal grid lines for canvas
+  sf::Color gridColor =
+      sf::Color(180, 50, 50, 150);  // Grid line color (deep red)
+  sf::Color canvasBackColor =
+      sf::Color(255, 253, 248);  // Canvas background (cream paper)
+  sf::Color appBackColor =
+      sf::Color(45, 45, 48);  // Application background (dark)
 
  public:
   Circuit circuit;
 
  private:
+  /**
+   * Handles SFML window events (close, resize, etc.)
+   * Also passes events to ImGui for UI interaction.
+   * Window resize triggers canvas grid regeneration.
+   */
   void handleEvents() {
     sf::Event event;
     while (window.pollEvent(event)) {
-      ImGui::SFML::ProcessEvent(window, event);
+      ImGui::SFML::ProcessEvent(window, event);  // Let ImGui handle UI events
+
       if (event.type == sf::Event::Closed) window.close();
 
       if (event.type == sf::Event::Resized) {
         window.setView(
             sf::View(sf::FloatRect(0, 0, event.size.width, event.size.height)));
         windowSize = ImVec2(event.size.width, event.size.height);
+        generateCanvasGrid();  // Regenerate canvas grid for new window size
       }
     }
   }
 
+  /**
+   * Renders the main menu bar at the top of the application.
+   * Contains: File, Edit, Window, and Help menus with standard actions.
+   */
   void renderMenuBar() {
     if (ImGui::BeginMainMenuBar()) {
       if (ImGui::BeginMenu("File")) {
@@ -161,6 +211,12 @@ class App {
     }
   }
 
+  /**
+   * Renders the main toolbar below the menu bar.
+   * Contains: Settings popup, Play button, Zoom controls, and component
+   * buttons. Settings popup includes measurement options and grid spacing
+   * control.
+   */
   void renderSimpleToolbar() {
     ImGui::SetNextWindowPos(ImVec2(0, ImGui::GetFrameHeight()));
     ImGui::SetNextWindowSize(ImVec2(windowSize.x, 50));
@@ -172,11 +228,24 @@ class App {
       ImGui::OpenPopup("SettingsPopup");
     }
     if (ImGui::BeginPopup("SettingsPopup")) {
+      // Measurement settings
+      ImGui::Text("Measurements:");
       ImGui::MenuItem("RMS", nullptr, &measureRMS);
       ImGui::MenuItem("Mean", nullptr, &measureMean);
       ImGui::MenuItem("Max", nullptr, &measureMax);
       ImGui::MenuItem("Min", nullptr, &measureMin);
       ImGui::MenuItem("Show Graph", nullptr, &showGraph);
+
+      ImGui::Separator();
+
+      // Grid settings for canvas
+      ImGui::Text("Canvas Grid:");
+      bool gridSpacingChanged =
+          ImGui::SliderInt("Grid Spacing", &gridSpacing, 10, 50);
+      if (gridSpacingChanged) {
+        generateCanvasGrid();
+      }
+
       ImGui::EndPopup();
     }
 
@@ -199,6 +268,12 @@ class App {
     ImGui::End();
   }
 
+  /**
+   * Renders component creation buttons and their popup dialogs.
+   * Available components: Resistor, Inductor, Capacitor, Wire, Voltage Source,
+   * Ground. Each button opens a popup for entering component parameters (name,
+   * nodes, value).
+   */
   void renderComponentButtons() {
     // Resistor
     if (ImGui::Button("Resistor")) {
@@ -337,6 +412,11 @@ class App {
     }
   }
 
+  /**
+   * Renders the left sidebar showing the list of components in the circuit.
+   * Displays each component with its name, connected nodes, and value.
+   * Updates automatically when components are added or modified.
+   */
   void renderComponentBar() {
     ImGui::SetNextWindowPos(ImVec2(0, ImGui::GetFrameHeight() + 50));
     ImGui::SetNextWindowSize(
@@ -357,10 +437,23 @@ class App {
     ImGui::End();
   }
 
+  /**
+   * Renders the main canvas area where circuit components are placed and
+   * edited. Features:
+   * - Grid background for component alignment
+   * - Draggable components with rotation support (Ctrl+R)
+   * - Interactive wire drawing system with anchor snapping
+   * - Real-time wire preview with axis locking
+   * - Component leg visualization and connection points
+   */
   void renderCanvas() {
-    ImGui::SetNextWindowPos(ImVec2(200, ImGui::GetFrameHeight() + 50));
-    ImGui::SetNextWindowSize(ImVec2(
-        windowSize.x - 400, windowSize.y - ImGui::GetFrameHeight() - 50));
+    // Set canvas window position and size
+    ImVec2 canvasWindowPos = ImVec2(200, ImGui::GetFrameHeight() + 50);
+    ImVec2 canvasWindowSize =
+        ImVec2(windowSize.x - 400, windowSize.y - ImGui::GetFrameHeight() - 50);
+
+    ImGui::SetNextWindowPos(canvasWindowPos);
+    ImGui::SetNextWindowSize(canvasWindowSize);
     ImGui::Begin("Canvas", nullptr,
                  ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
 
@@ -369,6 +462,9 @@ class App {
     ImVec2 canvasPos = ImGui::GetCursorScreenPos();
     ImVec2 canvasSize = ImGui::GetContentRegionAvail();
     ImDrawList* drawList = ImGui::GetWindowDrawList();
+
+    // Draw canvas background and grid
+    drawCanvasBackground();
 
     // --- init component positions
     int compIndex = 0;
@@ -656,6 +752,11 @@ class App {
     ImGui::End();
   }
 
+  /**
+   * Renders the right sidebar showing simulation measurements and results.
+   * Displays node voltages, component currents, and analysis graphs.
+   * Content depends on measurement options selected in settings.
+   */
   void renderMeasurements() {
     ImGui::SetNextWindowPos(
         ImVec2(windowSize.x - 200, ImGui::GetFrameHeight() + 50));
@@ -699,18 +800,122 @@ class App {
     ImGui::End();
   }
 
+  /**
+   * Main update loop - handles ImGui updates and renders all UI panels.
+   * Called every frame before render().
+   * Order: ImGui update -> Initialize grid -> Render all panels
+   */
   void update() {
     ImGui::SFML::Update(window, deltaClock.restart());
-    renderMenuBar();
-    renderSimpleToolbar();
-    renderComponentBar();
-    renderCanvas();
-    renderMeasurements();
+
+    // Initialize canvas grid after ImGui is ready (first frame only)
+    if (!gridInitialized) {
+      generateCanvasGrid();
+      gridInitialized = true;
+    }
+
+    // Render all UI panels in order
+    renderMenuBar();        // Top menu (File, Edit, Window, Help)
+    renderSimpleToolbar();  // Toolbar with settings and component buttons
+    renderComponentBar();   // Left sidebar with component list
+    renderCanvas();         // Main canvas area with grid and components
+    renderMeasurements();   // Right sidebar with simulation results
   }
 
+  /**
+   * Main render function - draws the entire application frame.
+   * Order: Background -> SFML shapes -> ImGui content -> Display
+   */
   void render() {
-    window.clear(sf::Color(45, 45, 48));
+    window.clear(appBackColor);  // Dark background for application
     ImGui::SFML::Render(window);
     window.display();
+  }
+
+  /**
+   * Canvas Grid System Functions
+   * These functions handle the grid that appears only in the canvas area
+   */
+
+  /**
+   * Initializes the canvas grid system.
+   * Called once in constructor after SFML/ImGui setup.
+   */
+  void initCanvasGrids() { generateCanvasGrid(); }
+
+  /**
+   * Generates grid lines for the canvas area only.
+   * Creates both vertical and horizontal lines based on current canvas
+   * dimensions. Grid is positioned to align with the canvas window area.
+   */
+  void generateCanvasGrid() {
+    vLines.clear();
+    hLines.clear();
+
+    // Calculate canvas area dimensions
+    float canvasStartX = 200.0f;  // Offset for component sidebar
+    float canvasStartY =
+        ImGui::GetFrameHeight() + 50.0f;        // Menu + toolbar height
+    float canvasWidth = windowSize.x - 400.0f;  // Subtract sidebars (200 + 200)
+    float canvasHeight = windowSize.y - ImGui::GetFrameHeight() - 50.0f;
+
+    // Safety check for valid dimensions
+    if (canvasWidth <= 0 || canvasHeight <= 0) return;
+
+    // Generate vertical grid lines
+    for (float x = canvasStartX; x <= canvasStartX + canvasWidth;
+         x += gridSpacing) {
+      sf::RectangleShape line(sf::Vector2f(1.0f, canvasHeight));
+      line.setPosition(x, canvasStartY);
+      line.setFillColor(gridColor);
+      vLines.push_back(line);
+    }
+
+    // Generate horizontal grid lines
+    for (float y = canvasStartY; y <= canvasStartY + canvasHeight;
+         y += gridSpacing) {
+      sf::RectangleShape line(sf::Vector2f(canvasWidth, 1.0f));
+      line.setPosition(canvasStartX, y);
+      line.setFillColor(gridColor);
+      hLines.push_back(line);
+    }
+  }
+
+  /**
+   * Draws the canvas background and grid.
+   * This function draws the background and grid using ImGui's draw list
+   * to ensure proper layering within the canvas window.
+   */
+  void drawCanvasBackground() {
+    ImVec2 canvasPos = ImGui::GetCursorScreenPos();
+    ImVec2 canvasSize = ImGui::GetContentRegionAvail();
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+
+    // Convert SFML colors to ImGui format
+    ImU32 paperColor = IM_COL32(255, 253, 248, 255);  // Cream paper color
+    ImU32 redGridColor = IM_COL32(180, 50, 50, 150);  // Deep red grid
+
+    // Draw paper background
+    drawList->AddRectFilled(
+        canvasPos,
+        ImVec2(canvasPos.x + canvasSize.x, canvasPos.y + canvasSize.y),
+        paperColor);
+
+    // Draw grid lines within canvas area
+    // Vertical lines
+    for (float x = canvasPos.x; x <= canvasPos.x + canvasSize.x;
+         x += gridSpacing) {
+      drawList->AddLine(ImVec2(x, canvasPos.y),
+                        ImVec2(x, canvasPos.y + canvasSize.y), redGridColor,
+                        1.0f);
+    }
+
+    // Horizontal lines
+    for (float y = canvasPos.y; y <= canvasPos.y + canvasSize.y;
+         y += gridSpacing) {
+      drawList->AddLine(ImVec2(canvasPos.x, y),
+                        ImVec2(canvasPos.x + canvasSize.x, y), redGridColor,
+                        1.0f);
+    }
   }
 };
