@@ -25,8 +25,7 @@
  * - Uses SFML for low-level graphics and window management
  * - Uses ImGui for immediate-mode GUI elements
  * - Integrates with Circuit/MNASolver for electrical simulation
- * - Maintains separate areas: menu, toolbar, component list, canvas,
- * measurements
+ * - Maintains separate areas: menu, toolbar, expanded canvas, measurements
  */
 class App {
  public:
@@ -50,15 +49,15 @@ class App {
       window.close();
     }
 
-    // Set professional dark theme
+    ImGuiIO& io = ImGui::GetIO();
+    arialFont = io.FontDefault;
+
     setProfessionalTheme();
 
     windowSize = ImVec2(window.getSize().x, window.getSize().y);
 
-    // Initialize grid system
     initCanvasGrids();
 
-    // Load component images
     loadComponentImages();
   }
 
@@ -73,119 +72,132 @@ class App {
   }
 
  private:
-  // ===== APPLICATION STATE =====
-  std::map<Component*, ImVec2>
-      componentPositions;     // Track component positions on canvas
-  Eigen::VectorXd solution_;  // Current simulation solution vector
+  std::map<Component*, ImVec2> componentPositions;
+  Eigen::VectorXd solution_;
+  sf::RenderWindow window;
+  sf::Clock deltaClock;
+  bool isFullScreen;
+  ImVec2 windowSize;
 
-  // ===== SFML GRAPHICS SYSTEM =====
-  sf::RenderWindow window;  // Main application window
-  sf::Clock deltaClock;     // Frame timing for ImGui
-  bool isFullScreen;        // Fullscreen mode toggle
-  ImVec2 windowSize;        // Current window dimensions
-
-  // ===== MEASUREMENT AND ANALYSIS =====
-  bool measureRMS;   // Show RMS values in measurements
-  bool measureMean;  // Show mean values in measurements
-  bool measureMax;   // Show maximum values in measurements
-  bool measureMin;   // Show minimum values in measurements
-  bool showGraph;    // Display analysis graphs
-
-  // ===== INTERACTIVE WIRE DRAWING SYSTEM =====
-  bool wireMode;       // Currently in wire drawing mode
-  bool isDrawingWire;  // User is actively drawing a wire
-  ImVec2 wireStart;    // Starting position for current wire
-
-  // Wire connection system - wires connect to component legs
+  bool measureRMS;
+  bool measureMean;
+  bool measureMax;
+  bool measureMin;
+  bool showGraph;
+  bool wireMode;
+  bool isDrawingWire;
+  ImVec2 wireStart;
   struct WireEndpoint {
-    Component* comp = nullptr;  // Component this endpoint connects to
-    int leg = 0;                // Which leg (0 = left, 1 = right)
+    Component* comp = nullptr;
+    int leg = 0;
   };
   struct Wire {
-    WireEndpoint a;  // First endpoint of wire
-    WireEndpoint b;  // Second endpoint of wire
+    WireEndpoint a;
+    WireEndpoint b;
   };
-  std::vector<Wire> completedWires;  // All completed wire connections
+  std::vector<Wire> completedWires;
 
-  // Visual wire structure for drawing persistent wires on canvas
   struct VisualWire {
-    ImVec2 startPos;  // Start position of wire
-    ImVec2 endPos;    // End position of wire
-    int startComponentIndex =
-        -1;                      // Component index for start (-1 = free point)
-    int startNodeIndex = -1;     // Node index for start
-    int endComponentIndex = -1;  // Component index for end (-1 = free point)
-    int endNodeIndex = -1;       // Node index for end
-    ImU32 color = IM_COL32(255, 0, 0, 255);  // Wire color
-    float thickness = 2.5f;                  // Wire line thickness
+    std::vector<ImVec2> points;
+    int startComponentIndex = -1;
+    int startNodeIndex = -1;
+    int endComponentIndex = -1;
+    int endNodeIndex = -1;
+    ImU32 color = IM_COL32(255, 0, 0, 255);
+    float thickness = 2.5f;
   };
-  std::vector<VisualWire> visualWires;  // All wires drawn on canvas
+  std::vector<VisualWire> visualWires;
 
-  // Wire drawing state
-  bool isWireSnapped = false;      // Is cursor currently snapped to a node
-  ImVec2 wireCurrentEnd;           // Current wire end position (follows cursor)
-  int snappedComponentIndex = -1;  // Component index that cursor is snapped to
-  int snappedNodeIndex =
-      -1;  // Node index (0=nodeA, 1=nodeB) that cursor is snapped to
-  ImVec2 snappedNodePosition;  // Actual position of the snapped node
+  VisualWire currentWire;
 
-  // Wire start connection info
-  int wireStartComponentIndex = -1;  // Component index where wire started
-  int wireStartNodeIndex = -1;       // Node index where wire started
+  bool isWireSnapped = false;
+  ImVec2 wireCurrentEnd;
+  int snappedComponentIndex = -1;
+  int snappedNodeIndex = -1;
+  ImVec2 snappedNodePosition;
 
-  // ===== CANVAS GRID SYSTEM =====
+  int wireStartComponentIndex = -1;
+  int wireStartNodeIndex = -1;
+
+  static constexpr float A4_WIDTH = 1587.0f;
+  static constexpr float A4_HEIGHT = 1123.0f;
+
   static const int gridSpacing =
       30;  // Fixed spacing for component node alignment (pixels)
-  bool gridInitialized = false;  // Has grid been initialized after ImGui setup
-  std::vector<sf::RectangleShape> vLines;  // Vertical grid lines for canvas
-  std::vector<sf::RectangleShape> hLines;  // Horizontal grid lines for canvas
-  sf::Color gridColor =
-      sf::Color(180, 180, 180, 100);  // Grid line color (subtle grey)
-  sf::Color canvasBackColor =
-      sf::Color(250, 250, 250);  // Canvas background (clean white)
-  sf::Color appBackColor =
-      sf::Color(37, 37, 38);  // Application background (professional dark)
-
-  // ===== COMPONENT IMAGE SYSTEM =====
-  std::map<std::string, sf::Texture>
-      componentTextures;  // Component image textures
-  std::map<std::string, sf::Sprite>
-      componentSprites;       // Component sprites for rendering
-  bool imagesLoaded = false;  // Images loaded flag
-
-  // ===== VISUAL COMPONENT SYSTEM =====
+  bool gridInitialized = false;
+  std::vector<sf::RectangleShape> vLines;
+  std::vector<sf::RectangleShape> hLines;
+  sf::Color gridColor = sf::Color(180, 180, 180, 100);
+  sf::Color canvasBackColor = sf::Color(250, 250, 250);
+  sf::Color appBackColor = sf::Color(37, 37, 38);
+  std::map<std::string, sf::Texture> componentTextures;
+  std::map<std::string, sf::Sprite> componentSprites;
+  bool imagesLoaded = false;
   struct VisualComponent {
-    std::string name;          // Component name (R1, L1, C1, etc.)
-    std::string type;          // Component type (resistor, inductor, etc.)
-    ImVec2 position;           // Position on canvas
-    ImVec2 size;               // Component size
-    float rotation = 0.0f;     // Rotation angle in degrees
-    float value = 0.0f;        // Component value
-    int nodeA = 0, nodeB = 0;  // Connected nodes
-    ImU32 color =
-        IM_COL32(70, 130, 180, 255);  // Professional steel blue component color
-    bool isSelected = false;          // Selection state
+    std::string name;
+    std::string type;
+    ImVec2 position;
+    ImVec2 size;
+    float rotation = 0.0f;
+    float value = 0.0f;
+    int nodeA = 0, nodeB = 0;
+    ImU32 color = IM_COL32(70, 130, 180, 255);
+    bool isSelected = false;
+
+    ImVec2 labelOffset = ImVec2(0, -25);
+    bool isLabelDragging = false;
+    bool hasCustomLabelPos = false;
 
     VisualComponent(const std::string& n, const std::string& t, ImVec2 pos)
         : name(n), type(t), position(pos), size(60, 20) {}
   };
 
-  std::vector<VisualComponent>
-      visualComponents;              // All visual components on canvas
-  int selectedComponentIndex = -1;   // Currently selected component (-1 = none)
-  bool isDraggingComponent = false;  // Is user dragging a component
-  ImVec2 dragOffset;                 // Offset for smooth dragging
+  std::vector<VisualComponent> visualComponents;
+  int selectedComponentIndex = -1;
+  bool isDraggingComponent = false;
+  ImVec2 dragOffset;
 
-  // ===== MULTI-SELECTION SYSTEM =====
-  bool isSelecting = false;  // Is user currently drag-selecting
-  ImVec2 selectionStart;     // Starting position of selection rectangle
-  ImVec2 selectionEnd;       // Current end position of selection rectangle
-  std::vector<int> selectedComponents;  // Indices of all selected components
+  int selectedLabelIndex = -1;
+  int draggingLabelIndex = -1;
+  ImVec2 labelDragOffset;
+
+  ImFont* arialFont = nullptr;
+  bool isSelecting = false;
+  ImVec2 selectionStart;
+  ImVec2 selectionEnd;
+  std::vector<int> selectedComponents;
 
  public:
   Circuit circuit;
 
  private:
+  /**
+   * Returns the default label offset for a given component type and rotation.
+   * For resistor, inductor, capacitor:
+   * - Horizontal (0°, 180°): labels on top
+   * - Vertical (90°, 270°): labels on right side
+   * Voltage source, current source, ground: always on left
+   */
+  ImVec2 getDefaultLabelOffset(const std::string& componentType,
+                               float rotation = 0.0f) {
+    if (componentType == "resistor" || componentType == "inductor" ||
+        componentType == "capacitor") {
+      float normalizedRotation = fmod(rotation, 360.0f);
+      if (normalizedRotation < 0) normalizedRotation += 360.0f;
+
+      if (abs(normalizedRotation - 90.0f) < 45.0f ||
+          abs(normalizedRotation - 270.0f) < 45.0f) {
+        return ImVec2(55, -10);
+      } else {
+        return ImVec2(-25, -45);
+      }
+    } else if (componentType == "voltage_source" ||
+               componentType == "current_source" || componentType == "ground") {
+      return ImVec2(-80, -10);
+    }
+    return ImVec2(0, -25);
+  }
+
   /**
    * Handles SFML window events (close, resize, etc.)
    * Also passes events to ImGui for UI interaction.
@@ -202,7 +214,7 @@ class App {
         window.setView(
             sf::View(sf::FloatRect(0, 0, event.size.width, event.size.height)));
         windowSize = ImVec2(event.size.width, event.size.height);
-        generateCanvasGrid();  // Regenerate canvas grid for new window size
+        // A4 canvas is fixed size - no need to regenerate grid on resize
       }
     }
   }
@@ -325,16 +337,15 @@ class App {
 
       ImGui::Separator();
 
-      // Grid settings for canvas
-      ImGui::Text("Canvas Grid: Fixed 30px spacing");
+      ImGui::Text("A3 Landscape: 1587x1123px, Fixed 30px grid");
       ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f),
-                         "Grid optimized for component alignment");
+                         "Fine grid for precise component alignment");
 
       ImGui::EndPopup();
     }
 
     ImGui::SameLine();
-    if (ImGui::Button("Play", ImVec2(buttonWidth, buttonHeight))) {
+    if (ImGui::Button("Run", ImVec2(buttonWidth, buttonHeight))) {
       solution_ = MNASolver::solveDC(circuit);
     }
 
@@ -374,7 +385,7 @@ class App {
       ImGui::PushID("resistor");
       resistorClicked =
           ImGui::ImageButton(componentTextures["resistor"],
-                             sf::Vector2f(buttonWidth, buttonHeight));
+                             sf::Vector2f(buttonWidth - 10, buttonHeight - 10));
       ImGui::PopID();
     } else {
       resistorClicked =
@@ -392,7 +403,7 @@ class App {
       ImGui::PushID("inductor");
       inductorClicked =
           ImGui::ImageButton(componentTextures["inductor"],
-                             sf::Vector2f(buttonWidth - 40, buttonHeight - 25));
+                             sf::Vector2f(buttonWidth - 10, buttonHeight - 10));
       ImGui::PopID();
     } else {
       inductorClicked =
@@ -410,7 +421,7 @@ class App {
       ImGui::PushID("capacitor");
       capacitorClicked =
           ImGui::ImageButton(componentTextures["capacitor"],
-                             sf::Vector2f(buttonWidth - 40, buttonHeight - 25));
+                             sf::Vector2f(buttonWidth - 10, buttonHeight - 10));
       ImGui::PopID();
     } else {
       capacitorClicked =
@@ -422,17 +433,8 @@ class App {
     }
 
     ImGui::SameLine();
-    // Wire
-    bool wireClicked = false;
-    if (componentTextures.find("wire") != componentTextures.end()) {
-      ImGui::PushID("wire");
-      wireClicked =
-          ImGui::ImageButton(componentTextures["wire"],
-                             sf::Vector2f(buttonWidth - 40, buttonHeight - 25));
-      ImGui::PopID();
-    } else {
-      wireClicked = ImGui::Button("Wire", ImVec2(buttonWidth, buttonHeight));
-    }
+    // Wire - use text button instead of image
+    bool wireClicked = ImGui::Button("W", ImVec2(buttonWidth, buttonHeight));
     if (wireClicked) {
       wireMode = true;
       isDrawingWire = false;
@@ -445,7 +447,7 @@ class App {
       ImGui::PushID("voltage_source");
       voltageClicked =
           ImGui::ImageButton(componentTextures["voltage_source"],
-                             sf::Vector2f(buttonWidth - 40, buttonHeight - 25));
+                             sf::Vector2f(buttonWidth - 10, buttonHeight - 10));
       ImGui::PopID();
     } else {
       voltageClicked =
@@ -463,7 +465,7 @@ class App {
       ImGui::PushID("current_source");
       currentClicked =
           ImGui::ImageButton(componentTextures["current_source"],
-                             sf::Vector2f(buttonWidth - 40, buttonHeight - 25));
+                             sf::Vector2f(buttonWidth - 10, buttonHeight - 10));
       ImGui::PopID();
     } else {
       currentClicked =
@@ -477,15 +479,8 @@ class App {
     ImGui::SameLine();
     // Ground
     bool groundClicked = false;
-    if (componentTextures.find("ground") != componentTextures.end()) {
-      ImGui::PushID("ground");
-      groundClicked =
-          ImGui::ImageButton(componentTextures["ground"],
-                             sf::Vector2f(buttonWidth - 40, buttonHeight - 25));
-      ImGui::PopID();
-    } else {
-      groundClicked = ImGui::Button("GND", ImVec2(buttonWidth, buttonHeight));
-    }
+    // Ground - use text button instead of image
+    groundClicked = ImGui::Button("GND", ImVec2(buttonWidth, buttonHeight));
     if (groundClicked) {
       wireMode = false;  // Disable wire mode when other component is selected
       ImGui::OpenPopup("GNDPopup");
@@ -507,14 +502,23 @@ class App {
         // Add to circuit logic
         circuit.addResistor(name, value, nodeA, nodeB);
 
-        // Add visual component to canvas
-        ImVec2 canvasCenter = ImVec2(windowSize.x / 2, windowSize.y / 2);
-        VisualComponent resistor(name, "resistor", canvasCenter);
+        // Add visual component to A4 canvas center
+        ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
+        // Snap initial position to grid
+        int snapX = ((int)(canvasCenter.x + gridSpacing / 2) / gridSpacing) *
+                    gridSpacing;
+        int snapY = ((int)(canvasCenter.y + gridSpacing / 2) / gridSpacing) *
+                    gridSpacing;
+        ImVec2 gridCenter = ImVec2(snapX, snapY);
+        VisualComponent resistor(name, "resistor", gridCenter);
         resistor.value = value;
         resistor.nodeA = nodeA;
         resistor.nodeB = nodeB;
-        resistor.color =
-            IM_COL32(101, 67, 33, 255);  // Professional brown for resistors
+        resistor.color = IM_COL32(101, 67, 33, 255);
+        resistor.size =
+            ImVec2(90, 50);  // 90x50 size - nodes align with 30px grid
+        resistor.labelOffset =
+            getDefaultLabelOffset("resistor", resistor.rotation);
         visualComponents.push_back(resistor);
 
         ImGui::CloseCurrentPopup();
@@ -539,14 +543,22 @@ class App {
       if (ImGui::Button("Add")) {
         // circuit.addInductor(...) - implement when available
 
-        // Add visual component to canvas
-        ImVec2 canvasCenter = ImVec2(windowSize.x / 2, windowSize.y / 2);
-        VisualComponent inductor(name, "inductor", canvasCenter);
+        // Add visual component to A4 canvas center, snapped to grid
+        ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
+        int snapX = ((int)(canvasCenter.x + gridSpacing / 2) / gridSpacing) *
+                    gridSpacing;
+        int snapY = ((int)(canvasCenter.y + gridSpacing / 2) / gridSpacing) *
+                    gridSpacing;
+        ImVec2 gridCenter = ImVec2(snapX, snapY);
+        VisualComponent inductor(name, "inductor", gridCenter);
         inductor.value = value;
         inductor.nodeA = nodeA;
         inductor.nodeB = nodeB;
-        inductor.color =
-            IM_COL32(30, 144, 255, 255);  // Professional blue for inductors
+        inductor.color = IM_COL32(30, 144, 255, 255);
+        inductor.size =
+            ImVec2(90, 50);  // 90x50 size - nodes align with 30px grid
+        inductor.labelOffset =
+            getDefaultLabelOffset("inductor", inductor.rotation);
         visualComponents.push_back(inductor);
 
         ImGui::CloseCurrentPopup();
@@ -571,14 +583,22 @@ class App {
       if (ImGui::Button("Add")) {
         // circuit.addCapacitor(...) - implement when available
 
-        // Add visual component to canvas
-        ImVec2 canvasCenter = ImVec2(windowSize.x / 2, windowSize.y / 2);
-        VisualComponent capacitor(name, "capacitor", canvasCenter);
+        // Add visual component to canvas, snapped to grid
+        ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
+        int snapX = ((int)(canvasCenter.x + gridSpacing / 2) / gridSpacing) *
+                    gridSpacing;
+        int snapY = ((int)(canvasCenter.y + gridSpacing / 2) / gridSpacing) *
+                    gridSpacing;
+        ImVec2 gridCenter = ImVec2(snapX, snapY);
+        VisualComponent capacitor(name, "capacitor", gridCenter);
         capacitor.value = value;
         capacitor.nodeA = nodeA;
         capacitor.nodeB = nodeB;
-        capacitor.color =
-            IM_COL32(255, 140, 0, 255);  // Professional orange for capacitors
+        capacitor.color = IM_COL32(255, 140, 0, 255);
+        capacitor.size =
+            ImVec2(90, 50);  // 90x50 size - nodes align with 30px grid
+        capacitor.labelOffset =
+            getDefaultLabelOffset("capacitor", capacitor.rotation);
         visualComponents.push_back(capacitor);
 
         ImGui::CloseCurrentPopup();
@@ -604,16 +624,23 @@ class App {
         // Add to circuit logic
         circuit.addVoltageSource(name, value, nodeA, nodeB);
 
-        // Add visual component to canvas
-        ImVec2 canvasCenter = ImVec2(windowSize.x / 2, windowSize.y / 2);
-        VisualComponent voltageSource(name, "voltage_source", canvasCenter);
+        // Add visual component to canvas, snapped to grid
+        ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
+        int snapX = ((int)(canvasCenter.x + gridSpacing / 2) / gridSpacing) *
+                    gridSpacing;
+        int snapY = ((int)(canvasCenter.y + gridSpacing / 2) / gridSpacing) *
+                    gridSpacing;
+        ImVec2 gridCenter = ImVec2(snapX, snapY);
+        VisualComponent voltageSource(name, "voltage_source", gridCenter);
         voltageSource.value = value;
         voltageSource.nodeA = nodeA;
         voltageSource.nodeB = nodeB;
-        voltageSource.color = IM_COL32(
-            220, 20, 60, 255);  // Professional crimson for voltage sources
-        voltageSource.size = ImVec2(50, 50);  // Make it circular/square
-        voltageSource.rotation = 90.0f;  // Set vertical orientation by default
+        voltageSource.color = IM_COL32(220, 20, 60, 255);
+        voltageSource.size =
+            ImVec2(90, 60);  // 90x60 size - nodes align with 30px grid
+        voltageSource.rotation = 90.0f;
+        voltageSource.labelOffset =
+            getDefaultLabelOffset("voltage_source", voltageSource.rotation);
         visualComponents.push_back(voltageSource);
 
         ImGui::CloseCurrentPopup();
@@ -638,17 +665,23 @@ class App {
       if (ImGui::Button("Add")) {
         // circuit.addCurrentSource(...) - implement when available
 
-        // Add visual component to canvas
-        ImVec2 canvasCenter = ImVec2(windowSize.x / 2, windowSize.y / 2);
-        VisualComponent currentSource(name, "current_source", canvasCenter);
+        // Add visual component to canvas, snapped to grid
+        ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
+        int snapX = ((int)(canvasCenter.x + gridSpacing / 2) / gridSpacing) *
+                    gridSpacing;
+        int snapY = ((int)(canvasCenter.y + gridSpacing / 2) / gridSpacing) *
+                    gridSpacing;
+        ImVec2 gridCenter = ImVec2(snapX, snapY);
+        VisualComponent currentSource(name, "current_source", gridCenter);
         currentSource.value = value;
         currentSource.nodeA = nodeA;
         currentSource.nodeB = nodeB;
-        currentSource.color = IM_COL32(
-            34, 139, 34, 255);  // Professional forest green for current sources
+        currentSource.color = IM_COL32(34, 139, 34, 255);
         currentSource.size =
-            ImVec2(50, 50);  // Make it circular/square like voltage source
-        currentSource.rotation = 90.0f;  // Set vertical orientation by default
+            ImVec2(90, 60);  // 90x60 size - nodes align with 30px grid
+        currentSource.rotation = 90.0f;
+        currentSource.labelOffset =
+            getDefaultLabelOffset("current_source", currentSource.rotation);
         visualComponents.push_back(currentSource);
 
         ImGui::CloseCurrentPopup();
@@ -670,14 +703,20 @@ class App {
       if (ImGui::Button("Add")) {
         // circuit.addGround(...) - implement when available
 
-        // Add visual component to canvas
-        ImVec2 canvasCenter = ImVec2(windowSize.x / 2, windowSize.y / 2);
-        VisualComponent ground(name, "ground", canvasCenter);
+        // Add visual component to canvas, snapped to grid
+        ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
+        int snapX = ((int)(canvasCenter.x + gridSpacing / 2) / gridSpacing) *
+                    gridSpacing;
+        int snapY = ((int)(canvasCenter.y + gridSpacing / 2) / gridSpacing) *
+                    gridSpacing;
+        ImVec2 gridCenter = ImVec2(snapX, snapY);
+        VisualComponent ground(name, "ground", gridCenter);
         ground.nodeA = node;
         ground.nodeB = node;  // Ground only has one connection
-        ground.color =
-            IM_COL32(64, 64, 64, 255);  // Professional dark grey for ground
-        ground.size = ImVec2(30, 30);   // Smaller size for ground symbol
+        ground.color = IM_COL32(64, 64, 64, 255);
+        ground.size =
+            ImVec2(90, 60);  // 90x60 size - nodes align with 30px grid
+        ground.labelOffset = getDefaultLabelOffset("ground", ground.rotation);
         visualComponents.push_back(ground);
 
         ImGui::CloseCurrentPopup();
@@ -691,10 +730,10 @@ class App {
   }
 
   /**
-   * Renders the left sidebar showing the list of components in the circuit.
-   * Displays each component with its name, connected nodes, and value.
-   * Updates automatically when components are added or modified.
+   * Component bar removed to give more space to canvas.
+   * Previous function rendered the left sidebar showing components.
    */
+  /*
   void renderComponentBar() {
     ImGui::SetNextWindowPos(ImVec2(0, ImGui::GetFrameHeight() + 50));
     ImGui::SetNextWindowSize(
@@ -713,361 +752,225 @@ class App {
 
     ImGui::End();
   }
+  */
 
   /**
-   * Renders the main canvas area where circuit components are placed and
-   * edited. Features:
+   * Renders the main canvas area as a fixed A3-sized sheet with scrolling.
+   * Features:
+   * - Fixed A3 size (1587x1123 pixels) that doesn't change with window resize
    * - Grid background for component alignment
+   * - Scrollbars when window is smaller than A3 canvas
    * - Draggable components with rotation support (Ctrl+R)
    * - Interactive wire drawing system with anchor snapping
    * - Real-time wire preview with axis locking
    * - Component leg visualization and connection points
    */
   void renderCanvas() {
-    // Set canvas window position and size
-    ImVec2 canvasWindowPos = ImVec2(150, ImGui::GetFrameHeight() + 50);
+    // Set canvas container window position and size (no component bar, starts
+    // from left edge)
+    ImVec2 canvasWindowPos = ImVec2(0, ImGui::GetFrameHeight() + 50);
     ImVec2 canvasWindowSize =
-        ImVec2(windowSize.x - 350, windowSize.y - ImGui::GetFrameHeight() - 50);
+        ImVec2(windowSize.x - 200, windowSize.y - ImGui::GetFrameHeight() - 50);
 
     ImGui::SetNextWindowPos(canvasWindowPos);
     ImGui::SetNextWindowSize(canvasWindowSize);
-    ImGui::Begin("##Canvas", nullptr,
+    ImGui::Begin("##CanvasContainer", nullptr,
                  ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
                      ImGuiWindowFlags_NoTitleBar);
 
+    ImGui::BeginChild("##A3Canvas", ImVec2(A4_WIDTH, A4_HEIGHT), false,
+                      ImGuiWindowFlags_HorizontalScrollbar);
+
     ImVec2 canvasPos = ImGui::GetCursorScreenPos();
-    ImVec2 canvasSize = ImGui::GetContentRegionAvail();
     ImDrawList* drawList = ImGui::GetWindowDrawList();
 
     // Draw canvas background and grid
     drawCanvasBackground();
 
     // Draw and handle visual components
-    drawAndHandleVisualComponents(canvasPos, canvasSize, drawList);
+    drawAndHandleVisualComponents(canvasPos, drawList);
 
     // Draw all completed wires
-    drawVisualWires(drawList);
+    drawVisualWires(drawList, canvasPos);
 
     // Wire mode with snapping and drawing functionality
     if (wireMode) {
       ImVec2 mousePos = ImGui::GetMousePos();
+      bool mouseInCanvas =
+          (mousePos.x >= canvasPos.x && mousePos.x <= canvasPos.x + A4_WIDTH &&
+           mousePos.y >= canvasPos.y && mousePos.y <= canvasPos.y + A4_HEIGHT);
 
-      // Check if mouse is within canvas area
-      bool mouseInCanvas = (mousePos.x >= canvasPos.x &&
-                            mousePos.x <= canvasPos.x + canvasSize.x &&
-                            mousePos.y >= canvasPos.y &&
-                            mousePos.y <= canvasPos.y + canvasSize.y);
-
-      // Check if any popup is currently open (this would override the cursor)
-      bool anyPopupOpen = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
-
-      if (mouseInCanvas && !anyPopupOpen) {
-        // Hide system cursor
+      if (mouseInCanvas) {
+        // Hide system cursor and show custom crosshair
         ImGui::SetMouseCursor(ImGuiMouseCursor_None);
 
         // Find closest component node for snapping
-        auto [componentIndex, nodeIndex] = findClosestComponentNode(mousePos);
-
+        auto [componentIndex, nodeIndex] =
+            findClosestComponentNode(mousePos, canvasPos);
         ImVec2 cursorPos = mousePos;
-        bool snapToNode = (componentIndex != -1);
 
-        if (snapToNode) {
-          // Snap to component node
+        // Handle node snapping
+        if (componentIndex != -1) {
           auto [nodeA, nodeB] =
               getComponentNodePositions(visualComponents[componentIndex]);
+          nodeA = ImVec2(canvasPos.x + nodeA.x, canvasPos.y + nodeA.y);
+          nodeB = ImVec2(canvasPos.x + nodeB.x, canvasPos.y + nodeB.y);
           cursorPos = (nodeIndex == 0) ? nodeA : nodeB;
 
-          // Store snapping info
-          isWireSnapped = true;
-          snappedComponentIndex = componentIndex;
-          snappedNodeIndex = nodeIndex;
-          snappedNodePosition = cursorPos;
-
-          // Draw highlighted node circle
-          const float nodeRadius = 8.0f;
-          const ImU32 nodeHighlightColor =
-              IM_COL32(255, 255, 0, 200);  // Yellow highlight
-          drawList->AddCircleFilled(cursorPos, nodeRadius, nodeHighlightColor);
-          drawList->AddCircle(cursorPos, nodeRadius, IM_COL32(255, 0, 0, 255),
-                              0, 2.0f);
-        } else {
-          isWireSnapped = false;
-          snappedComponentIndex = -1;
+          // Draw highlighted node
+          drawList->AddCircleFilled(cursorPos, 8.0f,
+                                    IM_COL32(255, 255, 0, 200));
+          drawList->AddCircle(cursorPos, 8.0f, IM_COL32(255, 0, 0, 255), 0,
+                              2.0f);
         }
 
-        // Draw custom red crosshair cursor
-        const float crossSize = 12.0f;
-        const ImU32 crossColor = IM_COL32(255, 0, 0, 255);
-        drawList->AddLine(ImVec2(cursorPos.x - crossSize, cursorPos.y),
-                          ImVec2(cursorPos.x + crossSize, cursorPos.y),
-                          crossColor, 2.5f);
-        drawList->AddLine(ImVec2(cursorPos.x, cursorPos.y - crossSize),
-                          ImVec2(cursorPos.x, cursorPos.y + crossSize),
-                          crossColor, 2.5f);
+        // Draw crosshair cursor
+        drawList->AddLine(ImVec2(cursorPos.x - 12, cursorPos.y),
+                          ImVec2(cursorPos.x + 12, cursorPos.y),
+                          IM_COL32(255, 0, 0, 255), 2.5f);
+        drawList->AddLine(ImVec2(cursorPos.x, cursorPos.y - 12),
+                          ImVec2(cursorPos.x, cursorPos.y + 12),
+                          IM_COL32(255, 0, 0, 255), 2.5f);
 
-        // Handle wire drawing
+        // Start wire on first click
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
           if (!isDrawingWire) {
             // Start new wire
-            wireStart = cursorPos;
-            isDrawingWire = true;
+            currentWire.points.clear();
+            currentWire.points.push_back(cursorPos);
             wireCurrentEnd = cursorPos;
+            isDrawingWire = true;
 
-            // Store start connection info
-            if (isWireSnapped) {
-              wireStartComponentIndex = snappedComponentIndex;
-              wireStartNodeIndex = snappedNodeIndex;
+            // Store start connection if snapped to component
+            if (componentIndex != -1) {
+              currentWire.startComponentIndex = componentIndex;
+              currentWire.startNodeIndex = nodeIndex;
+              printf("Wire started on component %d, node %d at (%.1f, %.1f)\n",
+                     componentIndex, nodeIndex, cursorPos.x, cursorPos.y);
             } else {
-              wireStartComponentIndex = -1;
-              wireStartNodeIndex = -1;
+              currentWire.startComponentIndex = -1;
+              currentWire.startNodeIndex = -1;
+              printf("Wire started on canvas at (%.1f, %.1f)\n", cursorPos.x,
+                     cursorPos.y);
             }
           } else {
-            // End current wire - create and store the visual wire
-            ImVec2 wireEnd = wireCurrentEnd;  // Use constrained position
-                                              // instead of raw cursor
-
-            VisualWire newWire;
-            newWire.startPos = wireStart;
-            newWire.endPos = wireEnd;
-
-            // Set start connection info
-            newWire.startComponentIndex = wireStartComponentIndex;
-            newWire.startNodeIndex = wireStartNodeIndex;
-
-            // Set end connection info
-            if (isWireSnapped) {
-              newWire.endComponentIndex = snappedComponentIndex;
-              newWire.endNodeIndex = snappedNodeIndex;
-            } else {
-              newWire.endComponentIndex = -1;
-              newWire.endNodeIndex = -1;
-            }
-
-            // Add wire to collection
-            visualWires.push_back(newWire);
-
-            // Continue drawing from the end point (chained wiring)
-            wireStart = wireEnd;  // End becomes new start
-            wireCurrentEnd = wireEnd;
-
-            // Transfer end connection info to start connection info for next
-            // wire
-            if (isWireSnapped) {
-              wireStartComponentIndex = snappedComponentIndex;
-              wireStartNodeIndex = snappedNodeIndex;
-            } else {
-              wireStartComponentIndex = -1;
-              wireStartNodeIndex = -1;
-            }
-            // Note: isDrawingWire remains true to continue chained drawing
-
-            printf(
-                "Wire created from (%.1f, %.1f) to (%.1f, %.1f) - continuing "
-                "from end point\n",
-                newWire.startPos.x, newWire.startPos.y, wireEnd.x, wireEnd.y);
+            // Add new point to existing wire using constrained position
+            currentWire.points.push_back(wireCurrentEnd);
           }
         }
 
-        // Update wire end position while drawing
+        // Draw current wire while drawing
         if (isDrawingWire) {
           // Constrain wire to 90-degree angles (horizontal or vertical only)
           ImVec2 constrainedEnd = cursorPos;
-          float deltaX = abs(cursorPos.x - wireStart.x);
-          float deltaY = abs(cursorPos.y - wireStart.y);
+          if (!currentWire.points.empty()) {
+            ImVec2 lastPoint = currentWire.points.back();
+            float deltaX = abs(cursorPos.x - lastPoint.x);
+            float deltaY = abs(cursorPos.y - lastPoint.y);
 
-          // Choose direction with larger movement
-          if (deltaX > deltaY) {
-            // Horizontal movement - lock Y to start position
-            constrainedEnd.y = wireStart.y;
-          } else {
-            // Vertical movement - lock X to start position
-            constrainedEnd.x = wireStart.x;
+            // Choose direction with larger movement
+            if (deltaX > deltaY) {
+              // Horizontal movement - lock Y to last point position
+              constrainedEnd.y = lastPoint.y;
+            } else {
+              // Vertical movement - lock X to last point position
+              constrainedEnd.x = lastPoint.x;
+            }
           }
-
           wireCurrentEnd = constrainedEnd;
 
-          // Draw the wire being drawn (constrained to orthogonal)
-          const ImU32 wireColor = IM_COL32(255, 0, 0, 255);
-          drawList->AddLine(wireStart, wireCurrentEnd, wireColor, 3.0f);
-
-          // Draw start point
-          drawList->AddCircleFilled(wireStart, 4.0f, IM_COL32(0, 255, 0, 255));
-
-          // Draw guide lines to show the orthogonal constraint
-          const ImU32 guideColor =
-              IM_COL32(255, 255, 0, 100);  // Semi-transparent yellow
-
-          // Draw horizontal guide line
-          drawList->AddLine(ImVec2(wireStart.x - 20, wireStart.y),
-                            ImVec2(wireStart.x + 20, wireStart.y), guideColor,
-                            1.0f);
-          // Draw vertical guide line
-          drawList->AddLine(ImVec2(wireStart.x, wireStart.y - 20),
-                            ImVec2(wireStart.x, wireStart.y + 20), guideColor,
-                            1.0f);
-        }
-
-      } else {
-        // Restore original cursor when outside canvas or popup is open
-        ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
-      }
-
-      // Right-click to end current wire chain without starting new wire
-      if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && isDrawingWire) {
-        isDrawingWire = false;         // Stop drawing chain
-        wireStartComponentIndex = -1;  // Reset start connection info
-        wireStartNodeIndex = -1;
-      }
-
-      // ESC key to exit wire mode or cancel current wire
-      if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
-        if (isDrawingWire) {
-          isDrawingWire = false;         // Cancel current wire
-          wireStartComponentIndex = -1;  // Reset start connection info
-          wireStartNodeIndex = -1;
-        } else {
-          wireMode = false;  // Exit wire mode
-        }
-      }
-    } else {
-      // Ensure cursor is reset to normal when wire mode is not active
-      ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
-      isDrawingWire = false;  // Reset drawing state
-    }
-
-    // Remove old component position initialization - using new visual component
-    // system instead
-
-    // ---- WIRE INTERACTION (DISABLED - needs to be updated for new visual
-    // component system) ----
-    // TODO: Implement wire system for visual components
-    /*
-
-    if (wireMode) {
-      ImVec2 mousePos = ImGui::GetMousePos();
-
-      // ✅ use the canvas area from the top
-      bool mouseInCanvas = (mousePos.x >= canvasPos.x &&
-                            mousePos.x <= canvasPos.x + canvasSize.x &&
-                            mousePos.y >= canvasPos.y &&
-                            mousePos.y <= canvasPos.y + canvasSize.y);
-
-      const float cursorSize = 16.0f;
-      const float SNAP_RADIUS = 28.0f;
-
-      // find nearest anchor (for snap)
-      int nearestIdx = -1;
-      if (mouseInCanvas) {
-        float nearestDist2 = SNAP_RADIUS * SNAP_RADIUS;
-        for (int i = 0; i < (int)anchors.size(); ++i) {
-          float dx = anchors[i].pos.x - mousePos.x;
-          float dy = anchors[i].pos.y - mousePos.y;
-          float d2 = dx * dx + dy * dy;
-          if (d2 < nearestDist2) {
-            nearestDist2 = d2;
-            nearestIdx = i;
-          }
-        }
-      }
-
-      if (mouseInCanvas) {
-        // crosshair
-        drawList->AddLine(ImVec2(mousePos.x - cursorSize, mousePos.y),
-                          ImVec2(mousePos.x + cursorSize, mousePos.y),
-                          IM_COL32(255, 255, 255, 255), 1.0f);
-        drawList->AddLine(ImVec2(mousePos.x, mousePos.y - cursorSize),
-                          ImVec2(mousePos.x, mousePos.y + cursorSize),
-                          IM_COL32(255, 255, 255, 255), 1.0f);
-        ImGui::SetMouseCursor(ImGuiMouseCursor_None);
-
-        // highlight snap anchor
-        if (nearestIdx != -1) {
-          drawList->AddCircleFilled(anchors[nearestIdx].pos, 5.0f,
-                                    IM_COL32(255, 230, 0, 255));
-        }
-
-        // FIRST CLICK: start wire EVEN IF NO ANCHOR
-        if (!isDrawingWire && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-          if (nearestIdx != -1) {
-            startAnchor.comp = anchors[nearestIdx].comp;
-            startAnchor.leg = anchors[nearestIdx].leg;
-            startIsAnchor = true;
-          } else {
-            startFreePos = mousePos;
-            startIsAnchor = false;
-          }
-          isDrawingWire = true;
-          hasStart = true;
-        }
-
-        // PREVIEW
-        if (isDrawingWire && hasStart) {
-          // start position
-          ImVec2 startPos = startIsAnchor
-                                ? getLegPos(startAnchor.comp, startAnchor.leg)
-                                : startFreePos;
-
-          // end position (snap if near anchor)
-          ImVec2 endPos = mousePos;
-          WireEndpoint endAnchor;
-          bool haveEndAnchor = false;
-          if (nearestIdx != -1) {
-            endPos = anchors[nearestIdx].pos;
-            endAnchor.comp = anchors[nearestIdx].comp;
-            endAnchor.leg = anchors[nearestIdx].leg;
-            haveEndAnchor = true;
+          // Draw existing wire segments
+          for (size_t i = 0; i < currentWire.points.size() - 1; i++) {
+            drawList->AddLine(currentWire.points[i], currentWire.points[i + 1],
+                              IM_COL32(255, 0, 0, 255), 3.0f);
           }
 
-          // axis lock
-          float dx = endPos.x - startPos.x;
-          float dy = endPos.y - startPos.y;
-          if (fabsf(dx) >= fabsf(dy))
-            endPos.y = startPos.y;
-          else
-            endPos.x = startPos.x;
+          // Draw line from last point to constrained cursor position
+          if (!currentWire.points.empty()) {
+            drawList->AddLine(currentWire.points.back(), wireCurrentEnd,
+                              IM_COL32(255, 0, 0, 255), 3.0f);
+          }
 
-          // ALWAYS draw preview
-          drawList->AddLine(startPos, endPos,
-                            haveEndAnchor ? IM_COL32(100, 200, 255, 255)
-                                          : IM_COL32(100, 200, 255, 128),
-                            2.0f);
+          // Draw points
+          for (const ImVec2& point : currentWire.points) {
+            drawList->AddCircleFilled(point, 4.0f, IM_COL32(0, 255, 0, 255));
+          }
+        }
 
-          // SECOND CLICK: finish
-          if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-            // only store if both ends are on components (your old model)
-            if (startIsAnchor && haveEndAnchor &&
-                endAnchor.comp != startAnchor.comp) {
-              Wire w;
-              w.a = startAnchor;
-              w.b = endAnchor;
-              completedWires.push_back(w);
+        // End wire on ESC
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape) && isDrawingWire) {
+          // Do NOT add any additional points - use only the points that were
+          // actually clicked The wire ends at the last clicked position, not at
+          // cursor position
+
+          // Check if wire endpoint is close to any component node for
+          // auto-connection
+          currentWire.endComponentIndex = -1;
+          currentWire.endNodeIndex = -1;
+
+          if (currentWire.points.size() >= 2) {
+            ImVec2 wireEndPoint = currentWire.points.back();
+            auto [endComponentIndex, endNodeIndex] = findClosestComponentNode(
+                wireEndPoint, canvasPos, 15.0f);  // 15px snap radius
+
+            if (endComponentIndex != -1) {
+              // Wire endpoint is close to a component node - auto-connect
+              currentWire.endComponentIndex = endComponentIndex;
+              currentWire.endNodeIndex = endNodeIndex;
+
+              // Update the wire endpoint to exact component node position
+              auto [nodeA, nodeB] = getComponentNodePositions(
+                  visualComponents[endComponentIndex]);
+              nodeA = ImVec2(canvasPos.x + nodeA.x, canvasPos.y + nodeA.y);
+              nodeB = ImVec2(canvasPos.x + nodeB.x, canvasPos.y + nodeB.y);
+              currentWire.points.back() = (endNodeIndex == 0) ? nodeA : nodeB;
+
+              printf("Wire endpoint auto-connected to component %d, node %d\n",
+                     endComponentIndex, endNodeIndex);
             }
-            // stop drawing either way
-            isDrawingWire = false;
-            hasStart = false;
           }
+
+          // Add completed wire to collection if it has at least 2 points
+          if (currentWire.points.size() >= 2) {
+            // Debug: Show connection info before saving
+            printf(
+                "Wire completed with ESC - %zu points, start: (%.1f, %.1f) "
+                "end: (%.1f, %.1f), startComp: %d, startNode: %d, endComp: %d, "
+                "endNode: %d\n",
+                currentWire.points.size(), currentWire.points[0].x,
+                currentWire.points[0].y, currentWire.points.back().x,
+                currentWire.points.back().y, currentWire.startComponentIndex,
+                currentWire.startNodeIndex, currentWire.endComponentIndex,
+                currentWire.endNodeIndex);
+
+            visualWires.push_back(currentWire);
+          } else if (currentWire.points.size() == 1) {
+            // Single point wire - just abandon it since no endpoint was clicked
+            printf("Single point wire abandoned on ESC - startComp was: %d\n",
+                   currentWire.startComponentIndex);
+          }
+
+          // Reset wire drawing state
+          currentWire.points.clear();
+          isDrawingWire = false;
+          wireMode = false;
         }
-
       } else {
-        ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
-      }
-
-      // right click cancels
-      if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
-        isDrawingWire = false;
-        hasStart = false;
-        wireMode = false;
         ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
       }
     } else {
       ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
+
+      // Preserve any in-progress wire when exiting wire mode
+      if (isDrawingWire && currentWire.points.size() >= 2) {
+        visualWires.push_back(currentWire);
+      }
+      currentWire.points.clear();
+      isDrawingWire = false;
     }
 
-    */
-    // Wire system commented out - needs to be reimplemented for new visual
-    // component system
-
-    ImGui::End();
+    ImGui::EndChild();  // End A4Canvas child
+    ImGui::End();       // End CanvasContainer
   }
 
   /**
@@ -1134,9 +1037,9 @@ class App {
     // Render all UI panels in order
     renderMenuBar();        // Top menu (File, Edit, Window, Help)
     renderSimpleToolbar();  // Toolbar with settings and component buttons
-    renderComponentBar();   // Left sidebar with component list
-    renderCanvas();         // Main canvas area with grid and components
-    renderMeasurements();   // Right sidebar with simulation results
+    // Component bar removed - canvas now uses full left space
+    renderCanvas();        // Main canvas area with grid and components
+    renderMeasurements();  // Right sidebar with simulation results
   }
 
   /**
@@ -1252,51 +1155,38 @@ class App {
   void initCanvasGrids() { generateCanvasGrid(); }
 
   /**
-   * Generates grid lines for the canvas area only.
-   * Creates both vertical and horizontal lines based on current canvas
-   * dimensions. Grid is positioned to align with the canvas window area.
+   * Generates grid lines for the fixed A4 canvas.
+   * Creates both vertical and horizontal lines based on A4 dimensions.
+   * Grid is always fixed at A4 size regardless of window size.
    */
   void generateCanvasGrid() {
     vLines.clear();
     hLines.clear();
 
-    // Calculate canvas area dimensions
-    float canvasStartX = 200.0f;  // Offset for component sidebar
-    float canvasStartY =
-        ImGui::GetFrameHeight() + 50.0f;        // Menu + toolbar height
-    float canvasWidth = windowSize.x - 400.0f;  // Subtract sidebars (200 + 200)
-    float canvasHeight = windowSize.y - ImGui::GetFrameHeight() - 50.0f;
-
-    // Safety check for valid dimensions
-    if (canvasWidth <= 0 || canvasHeight <= 0) return;
-
-    // Generate vertical grid lines
-    for (float x = canvasStartX; x <= canvasStartX + canvasWidth;
-         x += gridSpacing) {
-      sf::RectangleShape line(sf::Vector2f(1.0f, canvasHeight));
-      line.setPosition(x, canvasStartY);
+    // Generate vertical grid lines for A4 canvas
+    for (float x = 0; x <= A4_WIDTH; x += gridSpacing) {
+      sf::RectangleShape line(sf::Vector2f(1.0f, A4_HEIGHT));
+      line.setPosition(x, 0);
       line.setFillColor(gridColor);
       vLines.push_back(line);
     }
 
-    // Generate horizontal grid lines
-    for (float y = canvasStartY; y <= canvasStartY + canvasHeight;
-         y += gridSpacing) {
-      sf::RectangleShape line(sf::Vector2f(canvasWidth, 1.0f));
-      line.setPosition(canvasStartX, y);
+    // Generate horizontal grid lines for A4 canvas
+    for (float y = 0; y <= A4_HEIGHT; y += gridSpacing) {
+      sf::RectangleShape line(sf::Vector2f(A4_WIDTH, 1.0f));
+      line.setPosition(0, y);
       line.setFillColor(gridColor);
       hLines.push_back(line);
     }
   }
 
   /**
-   * Draws the canvas background and grid.
-   * This function draws the background and grid using ImGui's draw list
-   * to ensure proper layering within the canvas window.
+   * Draws the A4 canvas background and grid.
+   * This function draws the fixed A4-sized background and grid using ImGui's
+   * draw list. The canvas is always exactly A4 size regardless of window size.
    */
   void drawCanvasBackground() {
     ImVec2 canvasPos = ImGui::GetCursorScreenPos();
-    ImVec2 canvasSize = ImGui::GetContentRegionAvail();
     ImDrawList* drawList = ImGui::GetWindowDrawList();
 
     // Convert SFML colors to ImGui format
@@ -1304,57 +1194,66 @@ class App {
     ImU32 lightGreyGridColor =
         IM_COL32(180, 180, 180, 100);  // Subtle grid lines
 
-    // Draw paper background
+    // Draw A4 paper background
     drawList->AddRectFilled(
-        canvasPos,
-        ImVec2(canvasPos.x + canvasSize.x, canvasPos.y + canvasSize.y),
+        canvasPos, ImVec2(canvasPos.x + A4_WIDTH, canvasPos.y + A4_HEIGHT),
         paperColor);
 
-    // Draw grid lines within canvas area
+    // Draw border around A4 sheet
+    ImU32 borderColor = IM_COL32(150, 150, 150, 255);
+    drawList->AddRect(canvasPos,
+                      ImVec2(canvasPos.x + A4_WIDTH, canvasPos.y + A4_HEIGHT),
+                      borderColor, 0.0f, 0, 2.0f);
+
+    // Draw grid lines within A4 canvas
     // Vertical lines
-    for (float x = canvasPos.x; x <= canvasPos.x + canvasSize.x;
-         x += gridSpacing) {
-      drawList->AddLine(ImVec2(x, canvasPos.y),
-                        ImVec2(x, canvasPos.y + canvasSize.y),
+    for (float x = 0; x <= A4_WIDTH; x += gridSpacing) {
+      drawList->AddLine(ImVec2(canvasPos.x + x, canvasPos.y),
+                        ImVec2(canvasPos.x + x, canvasPos.y + A4_HEIGHT),
                         lightGreyGridColor, 1.0f);
     }
 
     // Horizontal lines
-    for (float y = canvasPos.y; y <= canvasPos.y + canvasSize.y;
-         y += gridSpacing) {
-      drawList->AddLine(ImVec2(canvasPos.x, y),
-                        ImVec2(canvasPos.x + canvasSize.x, y),
+    for (float y = 0; y <= A4_HEIGHT; y += gridSpacing) {
+      drawList->AddLine(ImVec2(canvasPos.x, canvasPos.y + y),
+                        ImVec2(canvasPos.x + A4_WIDTH, canvasPos.y + y),
                         lightGreyGridColor, 1.0f);
     }
   }
 
   /**
-   * Draws and handles interaction with visual components on canvas.
+   * Draws and handles interaction with visual components on A4 canvas.
    * Features: Drawing components, selection, dragging, rotation with Ctrl+R,
    * multi-selection with drag rectangle
    */
-  void drawAndHandleVisualComponents(ImVec2 canvasPos, ImVec2 canvasSize,
-                                     ImDrawList* drawList) {
+  void drawAndHandleVisualComponents(ImVec2 canvasPos, ImDrawList* drawList) {
     ImVec2 mousePos = ImGui::GetMousePos();
     bool mouseInCanvas =
-        (mousePos.x >= canvasPos.x &&
-         mousePos.x <= canvasPos.x + canvasSize.x &&
-         mousePos.y >= canvasPos.y && mousePos.y <= canvasPos.y + canvasSize.y);
+        (mousePos.x >= canvasPos.x && mousePos.x <= canvasPos.x + A4_WIDTH &&
+         mousePos.y >= canvasPos.y && mousePos.y <= canvasPos.y + A4_HEIGHT);
 
     // Handle mouse input for component interaction
-    if (mouseInCanvas && !wireMode) {
-      handleComponentSelection(mousePos, drawList);
+    if (mouseInCanvas && !wireMode && selectedLabelIndex == -1) {
+      // Convert screen coordinates to canvas-relative coordinates
+      ImVec2 canvasRelativePos =
+          ImVec2(mousePos.x - canvasPos.x, mousePos.y - canvasPos.y);
+      handleComponentSelection(canvasRelativePos, drawList);
     }
 
-    // Handle dragging of selected components
-    handleComponentDragging(mousePos);
+    // Handle dragging of selected components (only if not dragging label)
+    if (draggingLabelIndex == -1) {
+      // Convert screen coordinates to canvas-relative coordinates
+      ImVec2 canvasRelativePos =
+          ImVec2(mousePos.x - canvasPos.x, mousePos.y - canvasPos.y);
+      handleComponentDragging(canvasRelativePos);
+    }
 
     // Handle rotation with Ctrl+R for selected components
     handleComponentRotation();
 
     // Draw all visual components
-    for (const auto& comp : visualComponents) {
-      drawVisualComponentWithImage(comp, drawList);
+    for (int i = 0; i < visualComponents.size(); i++) {
+      drawVisualComponentWithImage(visualComponents[i], drawList, i, canvasPos);
     }
 
     // Draw group bounding box for selected components
@@ -1593,6 +1492,14 @@ class App {
             comp.rotation = 0.0f;
           }
 
+          // Update label position based on new rotation (only for passive
+          // components)
+          if (comp.type == "resistor" || comp.type == "inductor" ||
+              comp.type == "capacitor") {
+            comp.labelOffset = getDefaultLabelOffset(comp.type, comp.rotation);
+            comp.hasCustomLabelPos = false;  // Reset custom positioning
+          }
+
           // Don't swap dimensions - let SFML handle the visual rotation
           // The component size should remain constant, only rotation changes
         }
@@ -1720,143 +1627,6 @@ class App {
   }
 
   /**
-   * Draws a single visual component with appropriate shape and style.
-   */
-  void drawVisualComponent(const VisualComponent& comp, ImDrawList* drawList) {
-    ImU32 componentColor = comp.color;
-    ImU32 borderColor =
-        comp.isSelected ? IM_COL32(255, 255, 0, 255) : IM_COL32(0, 0, 0, 255);
-    float borderThickness = comp.isSelected ? 3.0f : 1.0f;
-
-    ImVec2 min = ImVec2(comp.position.x - comp.size.x / 2,
-                        comp.position.y - comp.size.y / 2);
-    ImVec2 max = ImVec2(comp.position.x + comp.size.x / 2,
-                        comp.position.y + comp.size.y / 2);
-
-    // Draw component based on type
-    if (comp.type == "resistor") {
-      // Draw resistor as rectangle with zigzag pattern
-      drawList->AddRectFilled(min, max, componentColor);
-      drawList->AddRect(min, max, borderColor, 0.0f, 0, borderThickness);
-
-      // Zigzag pattern for resistor
-      float zigzagY = comp.position.y;
-      float startX = min.x + 5;
-      float endX = max.x - 5;
-      float segmentWidth = (endX - startX) / 6;
-
-      for (int i = 0; i < 6; i++) {
-        float x1 = startX + i * segmentWidth;
-        float x2 = startX + (i + 1) * segmentWidth;
-        float y1 = zigzagY + ((i % 2 == 0) ? -5 : 5);
-        float y2 = zigzagY + ((i % 2 == 0) ? 5 : -5);
-        drawList->AddLine(ImVec2(x1, y1), ImVec2(x2, y2),
-                          IM_COL32(0, 0, 0, 255), 2.0f);
-      }
-
-    } else if (comp.type == "capacitor") {
-      // Draw capacitor as two parallel lines
-      drawList->AddRectFilled(min, max, componentColor);
-      drawList->AddRect(min, max, borderColor, 0.0f, 0, borderThickness);
-
-      float lineX1 = comp.position.x - 8;
-      float lineX2 = comp.position.x + 8;
-      drawList->AddLine(ImVec2(lineX1, min.y + 5), ImVec2(lineX1, max.y - 5),
-                        IM_COL32(0, 0, 0, 255), 3.0f);
-      drawList->AddLine(ImVec2(lineX2, min.y + 5), ImVec2(lineX2, max.y - 5),
-                        IM_COL32(0, 0, 0, 255), 3.0f);
-
-    } else if (comp.type == "inductor") {
-      // Draw inductor as coil/loops
-      drawList->AddRectFilled(min, max, componentColor);
-      drawList->AddRect(min, max, borderColor, 0.0f, 0, borderThickness);
-
-      // Draw coil loops
-      float loopWidth = comp.size.x / 4;
-      float centerY = comp.position.y;
-      for (int i = 0; i < 3; i++) {
-        float centerX = min.x + 10 + i * loopWidth;
-        drawList->AddCircle(ImVec2(centerX, centerY), loopWidth / 2 - 2,
-                            IM_COL32(0, 0, 0, 255), 12, 2.0f);
-      }
-
-    } else if (comp.type == "voltage_source") {
-      // Draw voltage source as circle with + and - symbols
-      float radius = comp.size.x / 2;
-      drawList->AddCircleFilled(comp.position, radius, componentColor);
-      drawList->AddCircle(comp.position, radius, borderColor, 24,
-                          borderThickness);
-
-      // Plus and minus symbols
-      drawList->AddLine(ImVec2(comp.position.x - 5, comp.position.y - 15),
-                        ImVec2(comp.position.x + 5, comp.position.y - 15),
-                        IM_COL32(255, 255, 255, 255), 2.0f);
-      drawList->AddLine(ImVec2(comp.position.x, comp.position.y - 20),
-                        ImVec2(comp.position.x, comp.position.y - 10),
-                        IM_COL32(255, 255, 255, 255), 2.0f);
-      drawList->AddLine(ImVec2(comp.position.x - 5, comp.position.y + 15),
-                        ImVec2(comp.position.x + 5, comp.position.y + 15),
-                        IM_COL32(255, 255, 255, 255), 2.0f);
-
-    } else if (comp.type == "ground") {
-      // Draw ground as triangular symbol
-      drawList->AddTriangleFilled(ImVec2(comp.position.x, min.y),
-                                  ImVec2(min.x, max.y), ImVec2(max.x, max.y),
-                                  componentColor);
-      drawList->AddTriangle(ImVec2(comp.position.x, min.y),
-                            ImVec2(min.x, max.y), ImVec2(max.x, max.y),
-                            borderColor, borderThickness);
-
-      // Ground lines
-      drawList->AddLine(ImVec2(min.x - 5, max.y), ImVec2(max.x + 5, max.y),
-                        IM_COL32(0, 0, 0, 255), 3.0f);
-      drawList->AddLine(ImVec2(min.x - 2, max.y + 3),
-                        ImVec2(max.x + 2, max.y + 3), IM_COL32(0, 0, 0, 255),
-                        2.0f);
-      drawList->AddLine(ImVec2(min.x + 1, max.y + 6),
-                        ImVec2(max.x - 1, max.y + 6), IM_COL32(0, 0, 0, 255),
-                        1.0f);
-    }
-
-    // Draw component connection points (terminals) with proper rotation
-    ImVec2 terminal1, terminal2;
-    getRotatedTerminalPositions(comp, terminal1, terminal2);
-
-    float terminalSize = 2.0f;
-    drawList->AddCircleFilled(terminal1, terminalSize,
-                              IM_COL32(0, 51, 153, 255));  // Blue terminals
-    drawList->AddCircleFilled(terminal2, terminalSize,
-                              IM_COL32(0, 51, 153, 255));
-    drawList->AddCircle(terminal1, terminalSize, IM_COL32(0, 0, 0, 255), 12,
-                        1.0f);
-    drawList->AddCircle(terminal2, terminalSize, IM_COL32(0, 0, 0, 255), 12,
-                        1.0f);
-
-    // Draw component label
-    ImVec2 labelPos = ImVec2(comp.position.x - 10, min.y - 15);
-    drawList->AddText(labelPos, IM_COL32(0, 0, 0, 255), comp.name.c_str());
-
-    // Draw component value
-    if (comp.value != 0.0f) {
-      char valueText[32];
-      if (comp.type == "resistor") {
-        snprintf(valueText, sizeof(valueText), "%.0fΩ", comp.value);
-      } else if (comp.type == "capacitor") {
-        snprintf(valueText, sizeof(valueText), "%.2eF", comp.value);
-      } else if (comp.type == "inductor") {
-        snprintf(valueText, sizeof(valueText), "%.3fH", comp.value);
-      } else if (comp.type == "voltage_source") {
-        snprintf(valueText, sizeof(valueText), "%.1fV", comp.value);
-      } else {
-        snprintf(valueText, sizeof(valueText), "%.2f", comp.value);
-      }
-
-      ImVec2 valuePos = ImVec2(comp.position.x - 15, max.y + 5);
-      drawList->AddText(valuePos, IM_COL32(100, 100, 100, 255), valueText);
-    }
-  }
-
-  /**
    * Loads component images from the resources folder.
    * Creates textures for each component type.
    * Falls back to drawing shapes if images can't be loaded.
@@ -1885,7 +1655,8 @@ class App {
      * shapes. Handles rotation, selection highlighting, and proper positioning.
      */
   void drawVisualComponentWithImage(const VisualComponent& comp,
-                                    ImDrawList* drawList) {
+                                    ImDrawList* drawList, int componentIndex,
+                                    ImVec2 canvasPos) {
     ImU32 borderColor =
         comp.isSelected ? IM_COL32(255, 255, 0, 255) : IM_COL32(0, 0, 0, 255);
     float borderThickness = comp.isSelected ? 3.0f : 1.0f;
@@ -1900,8 +1671,9 @@ class App {
       sf::Vector2u texSize = componentTextures[comp.type].getSize();
       sprite.setOrigin(texSize.x / 2.0f, texSize.y / 2.0f);
 
-      // Set position and rotation (like your stimuli function)
-      sprite.setPosition(comp.position.x, comp.position.y);
+      // Set position and rotation with canvas offset for proper alignment
+      sprite.setPosition(canvasPos.x + comp.position.x,
+                         canvasPos.y + comp.position.y);
       sprite.setRotation(comp.rotation);
 
       // Scale to fit component size if needed
@@ -1911,119 +1683,16 @@ class App {
 
       // Draw selection border in ImGui if selected
       if (comp.isSelected) {
-        ImVec2 min = ImVec2(comp.position.x - comp.size.x / 2,
-                            comp.position.y - comp.size.y / 2);
-        ImVec2 max = ImVec2(comp.position.x + comp.size.x / 2,
-                            comp.position.y + comp.size.y / 2);
+        ImVec2 min = ImVec2(canvasPos.x + comp.position.x - comp.size.x / 2,
+                            canvasPos.y + comp.position.y - comp.size.y / 2);
+        ImVec2 max = ImVec2(canvasPos.x + comp.position.x + comp.size.x / 2,
+                            canvasPos.y + comp.position.y + comp.size.y / 2);
         drawList->AddRect(min, max, borderColor, 0.0f, 0, borderThickness);
       }
-
-    } else {
-      // Fall back to drawing shapes (existing implementation)
-      drawVisualComponentWithShapes(comp, drawList);
     }
 
-    // Always draw terminals, labels, and values (common to both image and shape
-    // modes)
-    drawComponentExtras(comp, drawList);
-  }
-
-  /**
-   * Draws component using original shape-based method.
-   * Used as fallback when images aren't available.
-   */
-  void drawVisualComponentWithShapes(const VisualComponent& comp,
-                                     ImDrawList* drawList) {
-    ImU32 componentColor = comp.color;
-    ImU32 borderColor =
-        comp.isSelected ? IM_COL32(255, 255, 0, 255) : IM_COL32(0, 0, 0, 255);
-    float borderThickness =
-        comp.isSelected ? 4.0f : 2.0f;  // Make borders bolder
-
-    ImVec2 min = ImVec2(comp.position.x - comp.size.x / 2,
-                        comp.position.y - comp.size.y / 2);
-    ImVec2 max = ImVec2(comp.position.x + comp.size.x / 2,
-                        comp.position.y + comp.size.y / 2);
-
-    // Draw component based on type (original implementation)
-    if (comp.type == "resistor") {
-      drawList->AddRectFilled(min, max, componentColor);
-      drawList->AddRect(min, max, borderColor, 0.0f, 0, borderThickness);
-
-      // Zigzag pattern for resistor (bolder)
-      float zigzagY = comp.position.y;
-      float startX = min.x + 5;
-      float endX = max.x - 5;
-      float segmentWidth = (endX - startX) / 6;
-
-      for (int i = 0; i < 6; i++) {
-        float x1 = startX + i * segmentWidth;
-        float x2 = startX + (i + 1) * segmentWidth;
-        float y1 = zigzagY + ((i % 2 == 0) ? -5 : 5);
-        float y2 = zigzagY + ((i % 2 == 0) ? 5 : -5);
-        drawList->AddLine(ImVec2(x1, y1), ImVec2(x2, y2),
-                          IM_COL32(0, 0, 0, 255), 3.0f);  // Bolder zigzag
-      }
-
-    } else if (comp.type == "capacitor") {
-      drawList->AddRectFilled(min, max, componentColor);
-      drawList->AddRect(min, max, borderColor, 0.0f, 0, borderThickness);
-
-      float lineX1 = comp.position.x - 8;
-      float lineX2 = comp.position.x + 8;
-      drawList->AddLine(ImVec2(lineX1, min.y + 5), ImVec2(lineX1, max.y - 5),
-                        IM_COL32(0, 0, 0, 255),
-                        4.0f);  // Bolder capacitor lines
-      drawList->AddLine(ImVec2(lineX2, min.y + 5), ImVec2(lineX2, max.y - 5),
-                        IM_COL32(0, 0, 0, 255),
-                        4.0f);  // Bolder capacitor lines
-
-    } else if (comp.type == "inductor") {
-      drawList->AddRectFilled(min, max, componentColor);
-      drawList->AddRect(min, max, borderColor, 0.0f, 0, borderThickness);
-
-      float loopWidth = comp.size.x / 4;
-      float centerY = comp.position.y;
-      for (int i = 0; i < 3; i++) {
-        float centerX = min.x + 10 + i * loopWidth;
-        drawList->AddCircle(ImVec2(centerX, centerY), loopWidth / 2 - 2,
-                            IM_COL32(0, 0, 0, 255), 12,
-                            3.0f);  // Bolder inductor coils
-      }
-
-    } else if (comp.type == "voltage_source") {
-      float radius = comp.size.x / 2;
-      drawList->AddCircleFilled(comp.position, radius, componentColor);
-      drawList->AddCircle(comp.position, radius, borderColor, 24,
-                          borderThickness);
-
-      drawList->AddLine(ImVec2(comp.position.x - 5, comp.position.y - 15),
-                        ImVec2(comp.position.x + 5, comp.position.y - 15),
-                        IM_COL32(255, 255, 255, 255), 3.0f);  // Bolder + symbol
-      drawList->AddLine(ImVec2(comp.position.x, comp.position.y - 20),
-                        ImVec2(comp.position.x, comp.position.y - 10),
-                        IM_COL32(255, 255, 255, 255), 3.0f);  // Bolder + symbol
-      drawList->AddLine(ImVec2(comp.position.x - 5, comp.position.y + 15),
-                        ImVec2(comp.position.x + 5, comp.position.y + 15),
-                        IM_COL32(255, 255, 255, 255), 3.0f);  // Bolder - symbol
-
-    } else if (comp.type == "ground") {
-      drawList->AddTriangleFilled(ImVec2(comp.position.x, min.y),
-                                  ImVec2(min.x, max.y), ImVec2(max.x, max.y),
-                                  componentColor);
-      drawList->AddTriangle(ImVec2(comp.position.x, min.y),
-                            ImVec2(min.x, max.y), ImVec2(max.x, max.y),
-                            borderColor, borderThickness);
-
-      drawList->AddLine(ImVec2(min.x - 5, max.y), ImVec2(max.x + 5, max.y),
-                        IM_COL32(0, 0, 0, 255), 3.0f);
-      drawList->AddLine(ImVec2(min.x - 2, max.y + 3),
-                        ImVec2(max.x + 2, max.y + 3), IM_COL32(0, 0, 0, 255),
-                        2.0f);
-      drawList->AddLine(ImVec2(min.x + 1, max.y + 6),
-                        ImVec2(max.x - 1, max.y + 6), IM_COL32(0, 0, 0, 255),
-                        1.0f);
-    }
+    // Always draw terminals, labels, and values (for image mode only)
+    drawComponentExtras(comp, drawList, componentIndex, canvasPos);
   }
 
   /**
@@ -2032,7 +1701,8 @@ class App {
    * Labels and values always remain horizontal regardless of component
    * rotation.
    */
-  void drawComponentExtras(const VisualComponent& comp, ImDrawList* drawList) {
+  void drawComponentExtras(const VisualComponent& comp, ImDrawList* drawList,
+                           int componentIndex, ImVec2 canvasPos) {
     // Calculate rotated terminal positions
     ImVec2 terminal1, terminal2;
     getRotatedTerminalPositions(comp, terminal1, terminal2);
@@ -2042,196 +1712,197 @@ class App {
 
     // Ground components have only one terminal
     if (comp.type == "ground") {
-      drawList->AddCircleFilled(terminal1, terminalSize,
+      ImVec2 screenTerminal1 =
+          ImVec2(canvasPos.x + terminal1.x, canvasPos.y + terminal1.y);
+      drawList->AddCircleFilled(screenTerminal1, terminalSize,
                                 IM_COL32(0, 51, 153, 255));
-      drawList->AddCircle(terminal1, terminalSize, IM_COL32(0, 0, 0, 255), 12,
-                          1.0f);
+      drawList->AddCircle(screenTerminal1, terminalSize, IM_COL32(0, 0, 0, 255),
+                          12, 1.0f);
     } else {
       // Other components have two terminals
-      drawList->AddCircleFilled(terminal1, terminalSize,
+      ImVec2 screenTerminal1 =
+          ImVec2(canvasPos.x + terminal1.x, canvasPos.y + terminal1.y);
+      ImVec2 screenTerminal2 =
+          ImVec2(canvasPos.x + terminal2.x, canvasPos.y + terminal2.y);
+      drawList->AddCircleFilled(screenTerminal1, terminalSize,
                                 IM_COL32(0, 51, 153, 255));
-      drawList->AddCircleFilled(terminal2, terminalSize,
+      drawList->AddCircleFilled(screenTerminal2, terminalSize,
                                 IM_COL32(0, 51, 153, 255));
-      drawList->AddCircle(terminal1, terminalSize, IM_COL32(0, 0, 0, 255), 12,
-                          1.0f);
-      drawList->AddCircle(terminal2, terminalSize, IM_COL32(0, 0, 0, 255), 12,
-                          1.0f);
+      drawList->AddCircle(screenTerminal1, terminalSize, IM_COL32(0, 0, 0, 255),
+                          12, 1.0f);
+      drawList->AddCircle(screenTerminal2, terminalSize, IM_COL32(0, 0, 0, 255),
+                          12, 1.0f);
     }
 
-    // Calculate label position based on component type
-    float maxDimension = std::max(comp.size.x, comp.size.y);
-    ImVec2 namePos, valuePos;
+    // Calculate moveable label position with canvas offset
+    ImVec2 labelPos =
+        ImVec2(canvasPos.x + comp.position.x + comp.labelOffset.x,
+               canvasPos.y + comp.position.y + comp.labelOffset.y);
 
-    // Position labels based on component type
-    if (comp.type == "voltage_source" || comp.type == "current_source" ||
-        comp.type == "ground") {
-      // Sources and ground: labels on the left side
-      namePos =
-          ImVec2(comp.position.x - maxDimension / 2 - 50,
-                 comp.position.y - 8);  // Name on left, slightly above center
-      valuePos = ImVec2(comp.position.x - maxDimension / 2 - 50,
-                        comp.position.y + 8);  // Value below name
-    } else {
-      // Other components (resistor, capacitor, inductor): labels on top
-      namePos = ImVec2(
-          comp.position.x - 10,
-          comp.position.y - maxDimension / 2 - 25);  // Name above component
-      valuePos =
-          ImVec2(comp.position.x - 15,
-                 comp.position.y - maxDimension / 2 - 10);  // Value below name
-    }
+    // Create separate name and value texts
+    std::string nameText = comp.name;
+    std::string valueText = "";
 
-    // Draw component name (always horizontal)
-    drawList->AddText(namePos, IM_COL32(0, 0, 0, 255), comp.name.c_str());
-
-    // Draw component value (always horizontal, positioned below name)
     if (comp.value != 0.0f) {
-      char valueText[32];
+      char valueBuffer[32];
       if (comp.type == "resistor") {
-        snprintf(valueText, sizeof(valueText), "%.0fΩ", comp.value);
+        snprintf(valueBuffer, sizeof(valueBuffer), "%.0fΩ", comp.value);
       } else if (comp.type == "capacitor") {
-        snprintf(valueText, sizeof(valueText), "%.2eF", comp.value);
+        snprintf(valueBuffer, sizeof(valueBuffer), "%.2eF", comp.value);
       } else if (comp.type == "inductor") {
-        snprintf(valueText, sizeof(valueText), "%.3fH", comp.value);
+        snprintf(valueBuffer, sizeof(valueBuffer), "%.3fH", comp.value);
       } else if (comp.type == "voltage_source") {
-        snprintf(valueText, sizeof(valueText), "%.1fV", comp.value);
+        snprintf(valueBuffer, sizeof(valueBuffer), "%.1fV", comp.value);
       } else if (comp.type == "current_source") {
-        snprintf(valueText, sizeof(valueText), "%.3fA", comp.value);
+        snprintf(valueBuffer, sizeof(valueBuffer), "%.3fA", comp.value);
       } else {
-        snprintf(valueText, sizeof(valueText), "%.2f", comp.value);
+        snprintf(valueBuffer, sizeof(valueBuffer), "%.2f", comp.value);
       }
+      valueText = std::string(valueBuffer);
+    }
 
-      drawList->AddText(valuePos, IM_COL32(100, 100, 100, 255), valueText);
+    // Calculate text sizes using Arial font
+    ImVec2 nameSize =
+        arialFont ? arialFont->CalcTextSizeA(arialFont->FontSize, FLT_MAX, 0.0f,
+                                             nameText.c_str())
+                  : ImGui::CalcTextSize(nameText.c_str());
+    ImVec2 valueSize =
+        comp.value != 0.0f
+            ? (arialFont
+                   ? arialFont->CalcTextSizeA(arialFont->FontSize, FLT_MAX,
+                                              0.0f, valueText.c_str())
+                   : ImGui::CalcTextSize(valueText.c_str()))
+            : ImVec2(0, 0);  // Calculate total label size (width = max of
+                             // name/value, height = both
+    // lines + spacing)
+    float maxWidth = std::max(nameSize.x, valueSize.x);
+    float totalHeight =
+        nameSize.y + (comp.value != 0.0f ? valueSize.y + 2
+                                         : 0);  // 2px spacing between lines
+
+    // Calculate positions for name (top) and value (bottom)
+    ImVec2 namePos = labelPos;
+    ImVec2 valuePos = ImVec2(labelPos.x, labelPos.y + nameSize.y + 2);
+
+    // Calculate label bounds for interaction (no visible background)
+    ImVec2 labelMin = ImVec2(labelPos.x - 2, labelPos.y - 2);
+    ImVec2 labelMax =
+        ImVec2(labelPos.x + maxWidth + 2, labelPos.y + totalHeight + 2);
+
+    // Draw name text (top line) with Arial font
+    drawList->AddText(arialFont, 0.0f, namePos, IM_COL32(0, 0, 0, 255),
+                      nameText.c_str());
+
+    // Draw value text (bottom line) if it exists
+    if (comp.value != 0.0f) {
+      drawList->AddText(arialFont, 0.0f, valuePos, IM_COL32(100, 100, 100, 255),
+                        valueText.c_str());
     }
   }
 
   /**
    * Calculates the rotated terminal positions for a component based on its
-   * rotation angle. Uses original component dimensions to calculate proper
-   * terminal positions.
+   * rotation angle. Uses the same logic as getComponentNodePositions to
+   * ensure perfect synchronization between visual terminals and wire
+   * connections.
    */
   void getRotatedTerminalPositions(const VisualComponent& comp,
                                    ImVec2& terminal1, ImVec2& terminal2) {
-    float terminalDistance =
-        0.0f;  // Distance from component edge (0 = touching)
-
-    // Use original component dimensions (don't swap for rotated components)
-    float halfWidth = comp.size.x / 2;
-    float halfHeight = comp.size.y / 2;
-
-    // Special case for ground components - only one terminal on top
-    if (comp.type == "ground") {
-      terminal1 = ImVec2(comp.position.x,
-                         comp.position.y - halfHeight - terminalDistance);
-      terminal2 = terminal1;  // Same position for both (only one terminal)
-      return;
-    }
-
-    // Calculate terminal positions based on rotation
-    // For rotated components, we calculate where the original left/right
-    // terminals end up
-    switch ((int)comp.rotation % 360) {
-      case 0:  // Horizontal (original orientation)
-        terminal1 = ImVec2(comp.position.x - halfWidth - terminalDistance,
-                           comp.position.y);
-        terminal2 = ImVec2(comp.position.x + halfWidth + terminalDistance,
-                           comp.position.y);
-        break;
-
-      case 90:  // Rotated 90 degrees clockwise - left becomes top, right
-                // becomes bottom
-        terminal1 = ImVec2(comp.position.x,
-                           comp.position.y - halfWidth - terminalDistance);
-        terminal2 = ImVec2(comp.position.x,
-                           comp.position.y + halfWidth + terminalDistance);
-        break;
-
-      case 180:  // Horizontal flipped - left becomes right, right becomes left
-        terminal1 = ImVec2(comp.position.x + halfWidth + terminalDistance,
-                           comp.position.y);
-        terminal2 = ImVec2(comp.position.x - halfWidth - terminalDistance,
-                           comp.position.y);
-        break;
-
-      case 270:  // Rotated 270 degrees clockwise - left becomes bottom, right
-                 // becomes top
-        terminal1 = ImVec2(comp.position.x,
-                           comp.position.y + halfWidth + terminalDistance);
-        terminal2 = ImVec2(comp.position.x,
-                           comp.position.y - halfWidth - terminalDistance);
-        break;
-
-      default:  // Fallback to 0 degrees
-        terminal1 = ImVec2(comp.position.x - halfWidth - terminalDistance,
-                           comp.position.y);
-        terminal2 = ImVec2(comp.position.x + halfWidth + terminalDistance,
-                           comp.position.y);
-        break;
-    }
+    // Use the same logic as getComponentNodePositions for perfect sync
+    auto [nodeA, nodeB] = getComponentNodePositions(comp);
+    terminal1 = nodeA;
+    terminal2 = nodeB;
   }
 
   /**
    * Draw all visual wires on the canvas
    */
-  void drawVisualWires(ImDrawList* drawList) {
+  void drawVisualWires(ImDrawList* drawList, ImVec2 canvasPos) {
     for (const auto& wire : visualWires) {
-      ImVec2 startPos = wire.startPos;
-      ImVec2 endPos = wire.endPos;
+      if (wire.points.size() < 2) continue;  // Need at least 2 points
 
-      // Update wire positions if connected to components (for dynamic
-      // positioning)
+      std::vector<ImVec2> actualPoints = wire.points;
+
+      // Update first point if connected to component
       if (wire.startComponentIndex >= 0 &&
           wire.startComponentIndex < visualComponents.size()) {
         auto [nodeA, nodeB] = getComponentNodePositions(
             visualComponents[wire.startComponentIndex]);
-        startPos = (wire.startNodeIndex == 0) ? nodeA : nodeB;
+        // Convert canvas-relative to screen coordinates
+        nodeA = ImVec2(canvasPos.x + nodeA.x, canvasPos.y + nodeA.y);
+        nodeB = ImVec2(canvasPos.x + nodeB.x, canvasPos.y + nodeB.y);
+        actualPoints[0] = (wire.startNodeIndex == 0) ? nodeA : nodeB;
       }
 
+      // Update last point if connected to component
       if (wire.endComponentIndex >= 0 &&
           wire.endComponentIndex < visualComponents.size()) {
         auto [nodeA, nodeB] =
             getComponentNodePositions(visualComponents[wire.endComponentIndex]);
-        endPos = (wire.endNodeIndex == 0) ? nodeA : nodeB;
+        // Convert canvas-relative to screen coordinates
+        nodeA = ImVec2(canvasPos.x + nodeA.x, canvasPos.y + nodeA.y);
+        nodeB = ImVec2(canvasPos.x + nodeB.x, canvasPos.y + nodeB.y);
+        actualPoints.back() = (wire.endNodeIndex == 0) ? nodeA : nodeB;
       }
 
-      // Draw the wire line
-      drawList->AddLine(startPos, endPos, wire.color, wire.thickness);
+      // Draw all wire segments as one continuous line
+      for (size_t i = 0; i < actualPoints.size() - 1; i++) {
+        drawList->AddLine(actualPoints[i], actualPoints[i + 1], wire.color,
+                          wire.thickness);
+      }
+
+      // Draw connection points
+      for (const ImVec2& point : actualPoints) {
+        drawList->AddCircleFilled(point, 2.0f, IM_COL32(0, 0, 255, 255));
+      }
     }
   }
 
   /**
    * Get the positions of both connection nodes for a component
+   * Nodes are positioned at the edges of the component's rectangular bounds
    */
   std::pair<ImVec2, ImVec2> getComponentNodePositions(
       const VisualComponent& comp) {
     ImVec2 nodeA, nodeB;
 
+    // Calculate component rectangle bounds (same as drawing functions)
+    ImVec2 min = ImVec2(comp.position.x - comp.size.x / 2,
+                        comp.position.y - comp.size.y / 2);
+    ImVec2 max = ImVec2(comp.position.x + comp.size.x / 2,
+                        comp.position.y + comp.size.y / 2);
+
     // Component-specific node positioning based on type and rotation
     if (comp.type == "ground") {
-      // Ground has only one connection point (nodeA) on top
-      nodeA = ImVec2(comp.position.x, comp.position.y - comp.size.y / 2);
+      // Ground has only one connection point (nodeA) on top edge
+      nodeA = ImVec2(comp.position.x, min.y);  // Top edge center
       nodeB = nodeA;  // Ground uses same position for both nodes
     } else {
-      // Most components have nodes on left and right sides
-      float halfWidth = comp.size.x / 2;
-
-      // Calculate node positions based on rotation (simplified for now)
-      switch ((int)comp.rotation) {
-        case 90:
-          nodeA = ImVec2(comp.position.x, comp.position.y - halfWidth);
-          nodeB = ImVec2(comp.position.x, comp.position.y + halfWidth);
+      // Most components have nodes at rectangle edges based on rotation
+      switch ((int)comp.rotation % 360) {
+        case 0:  // Horizontal (original orientation) - nodes on left and right
+                 // edges
+          nodeA = ImVec2(min.x, comp.position.y);  // Left edge center
+          nodeB = ImVec2(max.x, comp.position.y);  // Right edge center
           break;
-        case 180:
-          nodeA = ImVec2(comp.position.x + halfWidth, comp.position.y);
-          nodeB = ImVec2(comp.position.x - halfWidth, comp.position.y);
+        case 90:  // Rotated 90 degrees clockwise - nodes on top and bottom
+                  // edges
+          nodeA = ImVec2(comp.position.x, min.y);  // Top edge center
+          nodeB = ImVec2(comp.position.x, max.y);  // Bottom edge center
           break;
-        case 270:
-          nodeA = ImVec2(comp.position.x, comp.position.y + halfWidth);
-          nodeB = ImVec2(comp.position.x, comp.position.y - halfWidth);
+        case 180:  // Horizontal flipped - nodes on right and left edges
+                   // (swapped)
+          nodeA = ImVec2(max.x, comp.position.y);  // Right edge center
+          nodeB = ImVec2(min.x, comp.position.y);  // Left edge center
           break;
-        default:  // 0 degrees
-          nodeA = ImVec2(comp.position.x - halfWidth, comp.position.y);
-          nodeB = ImVec2(comp.position.x + halfWidth, comp.position.y);
+        case 270:  // Rotated 270 degrees clockwise - nodes on bottom and top
+                   // edges (swapped)
+          nodeA = ImVec2(comp.position.x, max.y);  // Bottom edge center
+          nodeB = ImVec2(comp.position.x, min.y);  // Top edge center
+          break;
+        default:  // Fallback to 0 degrees for any unexpected values
+          nodeA = ImVec2(min.x, comp.position.y);  // Left edge center
+          nodeB = ImVec2(max.x, comp.position.y);  // Right edge center
           break;
       }
     }
@@ -2245,6 +1916,7 @@ class App {
    * close enough
    */
   std::pair<int, int> findClosestComponentNode(ImVec2 position,
+                                               ImVec2 canvasOffset,
                                                float snapRadius = 20.0f) {
     int closestComponentIndex = -1;
     int closestNodeIndex = -1;
@@ -2252,6 +1924,10 @@ class App {
 
     for (int i = 0; i < visualComponents.size(); i++) {
       auto [nodeA, nodeB] = getComponentNodePositions(visualComponents[i]);
+
+      // Convert canvas-relative positions to screen coordinates
+      nodeA = ImVec2(canvasOffset.x + nodeA.x, canvasOffset.y + nodeA.y);
+      nodeB = ImVec2(canvasOffset.x + nodeB.x, canvasOffset.y + nodeB.y);
 
       // Check nodeA
       float distA = sqrtf((nodeA.x - position.x) * (nodeA.x - position.x) +

@@ -1,5 +1,0 @@
-# Resistor Image Placeholder
-Create a PNG image of a resistor symbol (zigzag pattern)
-Recommended size: 64x32 pixels
-Background: Transparent
-Color: Black lines

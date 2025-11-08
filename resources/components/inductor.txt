@@ -1,5 +1,0 @@
-# Inductor Image Placeholder
-Create a PNG image of an inductor symbol (coil loops)
-Recommended size: 64x32 pixels
-Background: Transparent
-Color: Black lines

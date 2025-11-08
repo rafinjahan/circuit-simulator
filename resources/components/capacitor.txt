@@ -1,5 +1,0 @@
-# Capacitor Image Placeholder
-Create a PNG image of a capacitor symbol (two parallel lines)
-Recommended size: 64x32 pixels
-Background: Transparent
-Color: Black lines
