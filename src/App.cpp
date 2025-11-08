@@ -119,8 +119,8 @@ class App {
   int wireStartComponentIndex = -1;
   int wireStartNodeIndex = -1;
 
-  static constexpr float A4_WIDTH = 1587.0f;
-  static constexpr float A4_HEIGHT = 1123.0f;
+  static constexpr float A4_WIDTH = 1587.0f;   // A4 Landscape width (11.69")
+  static constexpr float A4_HEIGHT = 1123.0f;  // A4 Landscape height (8.27")
 
   static const int gridSpacing =
       30;  // Fixed spacing for component node alignment (pixels)
@@ -755,11 +755,11 @@ class App {
   */
 
   /**
-   * Renders the main canvas area as a fixed A3-sized sheet with scrolling.
+   * Renders the main canvas area as a fixed A4-sized sheet with scrolling.
    * Features:
-   * - Fixed A3 size (1587x1123 pixels) that doesn't change with window resize
+   * - Fixed A4 size (1587x1123 pixels) that doesn't change with window resize
    * - Grid background for component alignment
-   * - Scrollbars when window is smaller than A3 canvas
+   * - Scrollbars when window is smaller than A4 canvas
    * - Draggable components with rotation support (Ctrl+R)
    * - Interactive wire drawing system with anchor snapping
    * - Real-time wire preview with axis locking
@@ -778,11 +778,24 @@ class App {
                  ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
                      ImGuiWindowFlags_NoTitleBar);
 
-    ImGui::BeginChild("##A3Canvas", ImVec2(A4_WIDTH, A4_HEIGHT), false,
-                      ImGuiWindowFlags_HorizontalScrollbar);
+    ImGui::BeginChild("##A4Canvas", ImVec2(0, 0), false,
+                      ImGuiWindowFlags_HorizontalScrollbar |
+                          ImGuiWindowFlags_AlwaysHorizontalScrollbar |
+                          ImGuiWindowFlags_AlwaysVerticalScrollbar);
 
     ImVec2 canvasPos = ImGui::GetCursorScreenPos();
     ImDrawList* drawList = ImGui::GetWindowDrawList();
+
+    // Set the content size for both horizontal and vertical scrolling
+    float extendedWidth =
+        A4_WIDTH * 3.0f;  // Make canvas 3x wider for scrolling
+    float extendedHeight =
+        A4_HEIGHT * 2.0f;  // Make canvas 2x taller for scrolling
+    ImGui::InvisibleButton("##canvasArea",
+                           ImVec2(extendedWidth, extendedHeight));
+
+    // Reset cursor position after setting content size
+    ImGui::SetCursorScreenPos(canvasPos);
 
     // Draw canvas background and grid
     drawCanvasBackground();
@@ -796,9 +809,13 @@ class App {
     // Wire mode with snapping and drawing functionality
     if (wireMode) {
       ImVec2 mousePos = ImGui::GetMousePos();
-      bool mouseInCanvas =
-          (mousePos.x >= canvasPos.x && mousePos.x <= canvasPos.x + A4_WIDTH &&
-           mousePos.y >= canvasPos.y && mousePos.y <= canvasPos.y + A4_HEIGHT);
+      // Extended canvas area for mouse interaction
+      float extendedWidth = A4_WIDTH * 3.0f;
+      float extendedHeight = A4_HEIGHT * 2.0f;
+      bool mouseInCanvas = (mousePos.x >= canvasPos.x &&
+                            mousePos.x <= canvasPos.x + extendedWidth &&
+                            mousePos.y >= canvasPos.y &&
+                            mousePos.y <= canvasPos.y + extendedHeight);
 
       if (mouseInCanvas) {
         // Hide system cursor and show custom crosshair
@@ -1181,42 +1198,42 @@ class App {
   }
 
   /**
-   * Draws the A4 canvas background and grid.
-   * This function draws the fixed A4-sized background and grid using ImGui's
-   * draw list. The canvas is always exactly A4 size regardless of window size.
+   * Draws the A4 canvas background and grid with extended scrollable area.
+   * This function draws the extended canvas background and grid using ImGui's
+   * draw list. The canvas extends beyond A4 size for scrolling capability.
    */
   void drawCanvasBackground() {
     ImVec2 canvasPos = ImGui::GetCursorScreenPos();
     ImDrawList* drawList = ImGui::GetWindowDrawList();
 
+    // Calculate extended dimensions
+    float extendedWidth = A4_WIDTH * 3.0f;
+    float extendedHeight = A4_HEIGHT * 2.0f;
+
     // Convert SFML colors to ImGui format
     ImU32 paperColor = IM_COL32(250, 250, 250, 255);  // Clean white canvas
     ImU32 lightGreyGridColor =
         IM_COL32(180, 180, 180, 100);  // Subtle grid lines
+    ImU32 borderColor = IM_COL32(150, 150, 150, 255);
 
-    // Draw A4 paper background
+    // Draw extended paper background
     drawList->AddRectFilled(
-        canvasPos, ImVec2(canvasPos.x + A4_WIDTH, canvasPos.y + A4_HEIGHT),
+        canvasPos,
+        ImVec2(canvasPos.x + extendedWidth, canvasPos.y + extendedHeight),
         paperColor);
 
-    // Draw border around A4 sheet
-    ImU32 borderColor = IM_COL32(150, 150, 150, 255);
-    drawList->AddRect(canvasPos,
-                      ImVec2(canvasPos.x + A4_WIDTH, canvasPos.y + A4_HEIGHT),
-                      borderColor, 0.0f, 0, 2.0f);
-
-    // Draw grid lines within A4 canvas
+    // Draw grid lines within extended canvas area
     // Vertical lines
-    for (float x = 0; x <= A4_WIDTH; x += gridSpacing) {
+    for (float x = 0; x <= extendedWidth; x += gridSpacing) {
       drawList->AddLine(ImVec2(canvasPos.x + x, canvasPos.y),
-                        ImVec2(canvasPos.x + x, canvasPos.y + A4_HEIGHT),
+                        ImVec2(canvasPos.x + x, canvasPos.y + extendedHeight),
                         lightGreyGridColor, 1.0f);
     }
 
     // Horizontal lines
-    for (float y = 0; y <= A4_HEIGHT; y += gridSpacing) {
+    for (float y = 0; y <= extendedHeight; y += gridSpacing) {
       drawList->AddLine(ImVec2(canvasPos.x, canvasPos.y + y),
-                        ImVec2(canvasPos.x + A4_WIDTH, canvasPos.y + y),
+                        ImVec2(canvasPos.x + extendedWidth, canvasPos.y + y),
                         lightGreyGridColor, 1.0f);
     }
   }
@@ -1228,9 +1245,13 @@ class App {
    */
   void drawAndHandleVisualComponents(ImVec2 canvasPos, ImDrawList* drawList) {
     ImVec2 mousePos = ImGui::GetMousePos();
-    bool mouseInCanvas =
-        (mousePos.x >= canvasPos.x && mousePos.x <= canvasPos.x + A4_WIDTH &&
-         mousePos.y >= canvasPos.y && mousePos.y <= canvasPos.y + A4_HEIGHT);
+    // Extended canvas area for component interaction
+    float extendedWidth = A4_WIDTH * 3.0f;
+    float extendedHeight = A4_HEIGHT * 2.0f;
+    bool mouseInCanvas = (mousePos.x >= canvasPos.x &&
+                          mousePos.x <= canvasPos.x + extendedWidth &&
+                          mousePos.y >= canvasPos.y &&
+                          mousePos.y <= canvasPos.y + extendedHeight);
 
     // Handle mouse input for component interaction
     if (mouseInCanvas && !wireMode && selectedLabelIndex == -1) {
