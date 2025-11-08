@@ -107,6 +107,32 @@ class App {
   };
   std::vector<Wire> completedWires;  // All completed wire connections
 
+  // Visual wire structure for drawing persistent wires on canvas
+  struct VisualWire {
+    ImVec2 startPos;  // Start position of wire
+    ImVec2 endPos;    // End position of wire
+    int startComponentIndex =
+        -1;                      // Component index for start (-1 = free point)
+    int startNodeIndex = -1;     // Node index for start
+    int endComponentIndex = -1;  // Component index for end (-1 = free point)
+    int endNodeIndex = -1;       // Node index for end
+    ImU32 color = IM_COL32(255, 0, 0, 255);  // Wire color
+    float thickness = 2.5f;                  // Wire line thickness
+  };
+  std::vector<VisualWire> visualWires;  // All wires drawn on canvas
+
+  // Wire drawing state
+  bool isWireSnapped = false;      // Is cursor currently snapped to a node
+  ImVec2 wireCurrentEnd;           // Current wire end position (follows cursor)
+  int snappedComponentIndex = -1;  // Component index that cursor is snapped to
+  int snappedNodeIndex =
+      -1;  // Node index (0=nodeA, 1=nodeB) that cursor is snapped to
+  ImVec2 snappedNodePosition;  // Actual position of the snapped node
+
+  // Wire start connection info
+  int wireStartComponentIndex = -1;  // Component index where wire started
+  int wireStartNodeIndex = -1;       // Node index where wire started
+
   // ===== CANVAS GRID SYSTEM =====
   static const int gridSpacing =
       30;  // Fixed spacing for component node alignment (pixels)
@@ -355,6 +381,7 @@ class App {
           ImGui::Button("Resistor", ImVec2(buttonWidth, buttonHeight));
     }
     if (resistorClicked) {
+      wireMode = false;  // Disable wire mode when other component is selected
       ImGui::OpenPopup("ResistorPopup");
     }
 
@@ -372,6 +399,7 @@ class App {
           ImGui::Button("Inductor", ImVec2(buttonWidth, buttonHeight));
     }
     if (inductorClicked) {
+      wireMode = false;  // Disable wire mode when other component is selected
       ImGui::OpenPopup("InductorPopup");
     }
 
@@ -389,6 +417,7 @@ class App {
           ImGui::Button("Capacitor", ImVec2(buttonWidth, buttonHeight));
     }
     if (capacitorClicked) {
+      wireMode = false;  // Disable wire mode when other component is selected
       ImGui::OpenPopup("CapacitorPopup");
     }
 
@@ -423,6 +452,7 @@ class App {
           ImGui::Button("Voltage\nSource", ImVec2(buttonWidth, buttonHeight));
     }
     if (voltageClicked) {
+      wireMode = false;  // Disable wire mode when other component is selected
       ImGui::OpenPopup("VoltagePopup");
     }
 
@@ -440,6 +470,7 @@ class App {
           ImGui::Button("Current\nSource", ImVec2(buttonWidth, buttonHeight));
     }
     if (currentClicked) {
+      wireMode = false;  // Disable wire mode when other component is selected
       ImGui::OpenPopup("CurrentPopup");
     }
 
@@ -456,6 +487,7 @@ class App {
       groundClicked = ImGui::Button("GND", ImVec2(buttonWidth, buttonHeight));
     }
     if (groundClicked) {
+      wireMode = false;  // Disable wire mode when other component is selected
       ImGui::OpenPopup("GNDPopup");
     }
 
@@ -712,6 +744,196 @@ class App {
 
     // Draw and handle visual components
     drawAndHandleVisualComponents(canvasPos, canvasSize, drawList);
+
+    // Draw all completed wires
+    drawVisualWires(drawList);
+
+    // Wire mode with snapping and drawing functionality
+    if (wireMode) {
+      ImVec2 mousePos = ImGui::GetMousePos();
+
+      // Check if mouse is within canvas area
+      bool mouseInCanvas = (mousePos.x >= canvasPos.x &&
+                            mousePos.x <= canvasPos.x + canvasSize.x &&
+                            mousePos.y >= canvasPos.y &&
+                            mousePos.y <= canvasPos.y + canvasSize.y);
+
+      // Check if any popup is currently open (this would override the cursor)
+      bool anyPopupOpen = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+
+      if (mouseInCanvas && !anyPopupOpen) {
+        // Hide system cursor
+        ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+
+        // Find closest component node for snapping
+        auto [componentIndex, nodeIndex] = findClosestComponentNode(mousePos);
+
+        ImVec2 cursorPos = mousePos;
+        bool snapToNode = (componentIndex != -1);
+
+        if (snapToNode) {
+          // Snap to component node
+          auto [nodeA, nodeB] =
+              getComponentNodePositions(visualComponents[componentIndex]);
+          cursorPos = (nodeIndex == 0) ? nodeA : nodeB;
+
+          // Store snapping info
+          isWireSnapped = true;
+          snappedComponentIndex = componentIndex;
+          snappedNodeIndex = nodeIndex;
+          snappedNodePosition = cursorPos;
+
+          // Draw highlighted node circle
+          const float nodeRadius = 8.0f;
+          const ImU32 nodeHighlightColor =
+              IM_COL32(255, 255, 0, 200);  // Yellow highlight
+          drawList->AddCircleFilled(cursorPos, nodeRadius, nodeHighlightColor);
+          drawList->AddCircle(cursorPos, nodeRadius, IM_COL32(255, 0, 0, 255),
+                              0, 2.0f);
+        } else {
+          isWireSnapped = false;
+          snappedComponentIndex = -1;
+        }
+
+        // Draw custom red crosshair cursor
+        const float crossSize = 12.0f;
+        const ImU32 crossColor = IM_COL32(255, 0, 0, 255);
+        drawList->AddLine(ImVec2(cursorPos.x - crossSize, cursorPos.y),
+                          ImVec2(cursorPos.x + crossSize, cursorPos.y),
+                          crossColor, 2.5f);
+        drawList->AddLine(ImVec2(cursorPos.x, cursorPos.y - crossSize),
+                          ImVec2(cursorPos.x, cursorPos.y + crossSize),
+                          crossColor, 2.5f);
+
+        // Handle wire drawing
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+          if (!isDrawingWire) {
+            // Start new wire
+            wireStart = cursorPos;
+            isDrawingWire = true;
+            wireCurrentEnd = cursorPos;
+
+            // Store start connection info
+            if (isWireSnapped) {
+              wireStartComponentIndex = snappedComponentIndex;
+              wireStartNodeIndex = snappedNodeIndex;
+            } else {
+              wireStartComponentIndex = -1;
+              wireStartNodeIndex = -1;
+            }
+          } else {
+            // End current wire - create and store the visual wire
+            ImVec2 wireEnd = wireCurrentEnd;  // Use constrained position
+                                              // instead of raw cursor
+
+            VisualWire newWire;
+            newWire.startPos = wireStart;
+            newWire.endPos = wireEnd;
+
+            // Set start connection info
+            newWire.startComponentIndex = wireStartComponentIndex;
+            newWire.startNodeIndex = wireStartNodeIndex;
+
+            // Set end connection info
+            if (isWireSnapped) {
+              newWire.endComponentIndex = snappedComponentIndex;
+              newWire.endNodeIndex = snappedNodeIndex;
+            } else {
+              newWire.endComponentIndex = -1;
+              newWire.endNodeIndex = -1;
+            }
+
+            // Add wire to collection
+            visualWires.push_back(newWire);
+
+            // Continue drawing from the end point (chained wiring)
+            wireStart = wireEnd;  // End becomes new start
+            wireCurrentEnd = wireEnd;
+
+            // Transfer end connection info to start connection info for next
+            // wire
+            if (isWireSnapped) {
+              wireStartComponentIndex = snappedComponentIndex;
+              wireStartNodeIndex = snappedNodeIndex;
+            } else {
+              wireStartComponentIndex = -1;
+              wireStartNodeIndex = -1;
+            }
+            // Note: isDrawingWire remains true to continue chained drawing
+
+            printf(
+                "Wire created from (%.1f, %.1f) to (%.1f, %.1f) - continuing "
+                "from end point\n",
+                newWire.startPos.x, newWire.startPos.y, wireEnd.x, wireEnd.y);
+          }
+        }
+
+        // Update wire end position while drawing
+        if (isDrawingWire) {
+          // Constrain wire to 90-degree angles (horizontal or vertical only)
+          ImVec2 constrainedEnd = cursorPos;
+          float deltaX = abs(cursorPos.x - wireStart.x);
+          float deltaY = abs(cursorPos.y - wireStart.y);
+
+          // Choose direction with larger movement
+          if (deltaX > deltaY) {
+            // Horizontal movement - lock Y to start position
+            constrainedEnd.y = wireStart.y;
+          } else {
+            // Vertical movement - lock X to start position
+            constrainedEnd.x = wireStart.x;
+          }
+
+          wireCurrentEnd = constrainedEnd;
+
+          // Draw the wire being drawn (constrained to orthogonal)
+          const ImU32 wireColor = IM_COL32(255, 0, 0, 255);
+          drawList->AddLine(wireStart, wireCurrentEnd, wireColor, 3.0f);
+
+          // Draw start point
+          drawList->AddCircleFilled(wireStart, 4.0f, IM_COL32(0, 255, 0, 255));
+
+          // Draw guide lines to show the orthogonal constraint
+          const ImU32 guideColor =
+              IM_COL32(255, 255, 0, 100);  // Semi-transparent yellow
+
+          // Draw horizontal guide line
+          drawList->AddLine(ImVec2(wireStart.x - 20, wireStart.y),
+                            ImVec2(wireStart.x + 20, wireStart.y), guideColor,
+                            1.0f);
+          // Draw vertical guide line
+          drawList->AddLine(ImVec2(wireStart.x, wireStart.y - 20),
+                            ImVec2(wireStart.x, wireStart.y + 20), guideColor,
+                            1.0f);
+        }
+
+      } else {
+        // Restore original cursor when outside canvas or popup is open
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
+      }
+
+      // Right-click to end current wire chain without starting new wire
+      if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && isDrawingWire) {
+        isDrawingWire = false;         // Stop drawing chain
+        wireStartComponentIndex = -1;  // Reset start connection info
+        wireStartNodeIndex = -1;
+      }
+
+      // ESC key to exit wire mode or cancel current wire
+      if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        if (isDrawingWire) {
+          isDrawingWire = false;         // Cancel current wire
+          wireStartComponentIndex = -1;  // Reset start connection info
+          wireStartNodeIndex = -1;
+        } else {
+          wireMode = false;  // Exit wire mode
+        }
+      }
+    } else {
+      // Ensure cursor is reset to normal when wire mode is not active
+      ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
+      isDrawingWire = false;  // Reset drawing state
+    }
 
     // Remove old component position initialization - using new visual component
     // system instead
@@ -1946,5 +2168,112 @@ class App {
                            comp.position.y);
         break;
     }
+  }
+
+  /**
+   * Draw all visual wires on the canvas
+   */
+  void drawVisualWires(ImDrawList* drawList) {
+    for (const auto& wire : visualWires) {
+      ImVec2 startPos = wire.startPos;
+      ImVec2 endPos = wire.endPos;
+
+      // Update wire positions if connected to components (for dynamic
+      // positioning)
+      if (wire.startComponentIndex >= 0 &&
+          wire.startComponentIndex < visualComponents.size()) {
+        auto [nodeA, nodeB] = getComponentNodePositions(
+            visualComponents[wire.startComponentIndex]);
+        startPos = (wire.startNodeIndex == 0) ? nodeA : nodeB;
+      }
+
+      if (wire.endComponentIndex >= 0 &&
+          wire.endComponentIndex < visualComponents.size()) {
+        auto [nodeA, nodeB] =
+            getComponentNodePositions(visualComponents[wire.endComponentIndex]);
+        endPos = (wire.endNodeIndex == 0) ? nodeA : nodeB;
+      }
+
+      // Draw the wire line
+      drawList->AddLine(startPos, endPos, wire.color, wire.thickness);
+    }
+  }
+
+  /**
+   * Get the positions of both connection nodes for a component
+   */
+  std::pair<ImVec2, ImVec2> getComponentNodePositions(
+      const VisualComponent& comp) {
+    ImVec2 nodeA, nodeB;
+
+    // Component-specific node positioning based on type and rotation
+    if (comp.type == "ground") {
+      // Ground has only one connection point (nodeA) on top
+      nodeA = ImVec2(comp.position.x, comp.position.y - comp.size.y / 2);
+      nodeB = nodeA;  // Ground uses same position for both nodes
+    } else {
+      // Most components have nodes on left and right sides
+      float halfWidth = comp.size.x / 2;
+
+      // Calculate node positions based on rotation (simplified for now)
+      switch ((int)comp.rotation) {
+        case 90:
+          nodeA = ImVec2(comp.position.x, comp.position.y - halfWidth);
+          nodeB = ImVec2(comp.position.x, comp.position.y + halfWidth);
+          break;
+        case 180:
+          nodeA = ImVec2(comp.position.x + halfWidth, comp.position.y);
+          nodeB = ImVec2(comp.position.x - halfWidth, comp.position.y);
+          break;
+        case 270:
+          nodeA = ImVec2(comp.position.x, comp.position.y + halfWidth);
+          nodeB = ImVec2(comp.position.x, comp.position.y - halfWidth);
+          break;
+        default:  // 0 degrees
+          nodeA = ImVec2(comp.position.x - halfWidth, comp.position.y);
+          nodeB = ImVec2(comp.position.x + halfWidth, comp.position.y);
+          break;
+      }
+    }
+
+    return std::make_pair(nodeA, nodeB);
+  }
+
+  /**
+   * Find the closest component node to the given position
+   * Returns component index and node index (0=nodeA, 1=nodeB), or -1 if none
+   * close enough
+   */
+  std::pair<int, int> findClosestComponentNode(ImVec2 position,
+                                               float snapRadius = 20.0f) {
+    int closestComponentIndex = -1;
+    int closestNodeIndex = -1;
+    float closestDistance = snapRadius;
+
+    for (int i = 0; i < visualComponents.size(); i++) {
+      auto [nodeA, nodeB] = getComponentNodePositions(visualComponents[i]);
+
+      // Check nodeA
+      float distA = sqrtf((nodeA.x - position.x) * (nodeA.x - position.x) +
+                          (nodeA.y - position.y) * (nodeA.y - position.y));
+      if (distA < closestDistance) {
+        closestDistance = distA;
+        closestComponentIndex = i;
+        closestNodeIndex = 0;
+      }
+
+      // Check nodeB (only if different from nodeA)
+      if (visualComponents[i].type != "ground") {
+        float distB = sqrtf((nodeB.x - position.x) * (nodeB.x - position.x) +
+                            (nodeB.y - position.y) * (nodeB.y - position.y));
+        if (distB < closestDistance) {
+          closestDistance = distB;
+          closestComponentIndex = i;
+          closestNodeIndex = 1;
+        }
+      }
+    }
+
+    return std::make_pair(closestComponentIndex, closestNodeIndex);
   }
 };
