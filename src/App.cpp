@@ -287,6 +287,13 @@ class App {
           system(("xdg-open " + url).c_str());
 #endif
         }
+        // Add instructions for selection and deletion
+        ImGui::Separator();
+        ImGui::Text("Selection:");
+        ImGui::TextWrapped("- Drag to select area");
+        ImGui::TextWrapped("- Ctrl+Click for multi-select");
+        ImGui::TextWrapped("- Del/Backspace to remove");
+        ImGui::TextWrapped("- ESC to clear selection");
         ImGui::EndMenu();
       }
 
@@ -355,14 +362,6 @@ class App {
     ImGui::SameLine();
 
     renderComponentButtons();
-
-    // Add instructions for selection and deletion
-    ImGui::Separator();
-    ImGui::Text("Selection:");
-    ImGui::TextWrapped("• Drag to select area");
-    ImGui::TextWrapped("• Ctrl+Click for multi-select");
-    ImGui::TextWrapped("• Del/Backspace to remove");
-    ImGui::TextWrapped("• ESC to clear selection");
 
     // Show current selection count
     if (!selectedComponents.empty() || !selectedWires.empty()) {
@@ -505,8 +504,8 @@ class App {
       static float value = 1000.0f;
 
       ImGui::InputText("Name", name, 32);
-      ImGui::InputInt("Node A", &nodeA);
-      ImGui::InputInt("Node B", &nodeB);
+      // ImGui::InputInt("Node A", &nodeA);
+      // ImGui::InputInt("Node B", &nodeB);
       ImGui::InputFloat("Value (ohm)", &value);
 
       if (ImGui::Button("Add")) {
