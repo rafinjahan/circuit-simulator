@@ -28,6 +28,9 @@ class Component {
   size_t getNodeCount() const { return _nodes.size(); }
   double getValue() const { return _value; }
 
+  // Setter for updating node connections
+  void setNodes(const std::vector<int>& nodes) { _nodes = nodes; }
+
  protected:
   std::string _name;
   std::vector<int> _nodes;  // Node IDs this component is connected to

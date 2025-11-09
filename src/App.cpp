@@ -41,6 +41,7 @@ class App {
         measureMax(false),
         measureMin(false),
         showGraph(false),
+        showNodeConnections(false),
         wireMode(false),
         isDrawingWire(false) {
     window.create(sf::VideoMode(1280, 720), "Circuit Simulator");
@@ -85,6 +86,7 @@ class App {
   bool measureMax;
   bool measureMin;
   bool showGraph;
+  bool showNodeConnections;  // Toggle for visual node connection highlights
   bool wireMode;
   bool isDrawingWire;
   ImVec2 wireStart;
@@ -105,7 +107,7 @@ class App {
     int endComponentIndex = -1;
     int endNodeIndex = -1;
     ImU32 color = IM_COL32(255, 0, 0, 255);
-    float thickness = 2.5f;
+    float thickness = 2.0f;
   };
   std::vector<VisualWire> visualWires;
 
@@ -168,6 +170,22 @@ class App {
   ImVec2 selectionEnd;
   std::vector<int> selectedComponents;
   std::vector<int> selectedWires;
+
+  // Node connection system for automatic circuit analysis
+  struct NodeConnection {
+    int nodeNumber;  // Unique node identifier
+    std::set<std::pair<int, int>>
+        connectedNodes;               // {componentIndex, nodeIndex (0=A, 1=B)}
+    bool isGroundConnection = false;  // True if this connection includes GND
+
+    NodeConnection(int number) : nodeNumber(number) {}
+  };
+
+  std::vector<NodeConnection> nodeConnections;  // All active node connections
+  int nextNodeNumber = 1;  // Next available node number (0 reserved for GND)
+  std::map<std::pair<int, int>, int>
+      componentNodeToNumber;  // Fast lookup: {compIndex, nodeIndex} ->
+                              // nodeNumber
 
  public:
   Circuit circuit;
@@ -343,6 +361,10 @@ class App {
       ImGui::MenuItem("Max", nullptr, &measureMax);
       ImGui::MenuItem("Min", nullptr, &measureMin);
       ImGui::MenuItem("Show Graph", nullptr, &showGraph);
+
+      ImGui::Separator();
+      ImGui::Text("Display:");
+      ImGui::MenuItem("Show Node Connections", nullptr, &showNodeConnections);
 
       ImGui::EndPopup();
     }
@@ -525,11 +547,11 @@ class App {
         resistor.nodeA = nodeA;
         resistor.nodeB = nodeB;
         resistor.color = IM_COL32(101, 67, 33, 255);
-        resistor.size =
-            ImVec2(90, 50);  // 90x50 size - nodes align with 30px grid
+        resistor.size = ImVec2(90, 50);
         resistor.labelOffset =
             getDefaultLabelOffset("resistor", resistor.rotation);
         visualComponents.push_back(resistor);
+        initializeComponentNodes(visualComponents.size() - 1);
 
         ImGui::CloseCurrentPopup();
       }
@@ -546,12 +568,11 @@ class App {
       static int nodeA = 0, nodeB = 0;
       static float value = 0.001f;
       ImGui::InputText("Name", name, 32);
-      ImGui::InputInt("Node A", &nodeA);
-      ImGui::InputInt("Node B", &nodeB);
       ImGui::InputFloat("Value (H)", &value);
 
       if (ImGui::Button("Add")) {
-        // circuit.addInductor(...) - implement when available
+        // Add to circuit logic
+        circuit.addInductor(name, value, nodeA, nodeB);
 
         // Add visual component to A4 canvas center, snapped to grid
         ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
@@ -565,11 +586,11 @@ class App {
         inductor.nodeA = nodeA;
         inductor.nodeB = nodeB;
         inductor.color = IM_COL32(30, 144, 255, 255);
-        inductor.size =
-            ImVec2(90, 50);  // 90x50 size - nodes align with 30px grid
+        inductor.size = ImVec2(90, 50);
         inductor.labelOffset =
             getDefaultLabelOffset("inductor", inductor.rotation);
         visualComponents.push_back(inductor);
+        initializeComponentNodes(visualComponents.size() - 1);
 
         ImGui::CloseCurrentPopup();
       }
@@ -591,7 +612,8 @@ class App {
       ImGui::InputFloat("Value (F)", &value);
 
       if (ImGui::Button("Add")) {
-        // circuit.addCapacitor(...) - implement when available
+        // Add to circuit logic
+        circuit.addCapacitor(name, value, nodeA, nodeB);
 
         // Add visual component to canvas, snapped to grid
         ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
@@ -610,6 +632,7 @@ class App {
         capacitor.labelOffset =
             getDefaultLabelOffset("capacitor", capacitor.rotation);
         visualComponents.push_back(capacitor);
+        initializeComponentNodes(visualComponents.size() - 1);
 
         ImGui::CloseCurrentPopup();
       }
@@ -626,8 +649,6 @@ class App {
       static int nodeA = 0, nodeB = 0;
       static float value = 5.0f;
       ImGui::InputText("Name", name, 32);
-      ImGui::InputInt("Node A", &nodeA);
-      ImGui::InputInt("Node B", &nodeB);
       ImGui::InputFloat("Value (V)", &value);
 
       if (ImGui::Button("Add")) {
@@ -652,6 +673,7 @@ class App {
         voltageSource.labelOffset =
             getDefaultLabelOffset("voltage_source", voltageSource.rotation);
         visualComponents.push_back(voltageSource);
+        initializeComponentNodes(visualComponents.size() - 1);
 
         ImGui::CloseCurrentPopup();
       }
@@ -668,12 +690,11 @@ class App {
       static int nodeA = 0, nodeB = 0;
       static float value = 0.001f;
       ImGui::InputText("Name", name, 32);
-      ImGui::InputInt("Node A", &nodeA);
-      ImGui::InputInt("Node B", &nodeB);
       ImGui::InputFloat("Value (A)", &value);
 
       if (ImGui::Button("Add")) {
-        // circuit.addCurrentSource(...) - implement when available
+        // Add to circuit logic
+        circuit.addCurrentSource(name, value, nodeA, nodeB);
 
         // Add visual component to canvas, snapped to grid
         ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
@@ -693,6 +714,7 @@ class App {
         currentSource.labelOffset =
             getDefaultLabelOffset("current_source", currentSource.rotation);
         visualComponents.push_back(currentSource);
+        initializeComponentNodes(visualComponents.size() - 1);
 
         ImGui::CloseCurrentPopup();
       }
@@ -705,10 +727,8 @@ class App {
 
     if (ImGui::BeginPopup("GNDPopup")) {
       ImGui::Text("Add Ground");
-      static char name[5] = "GND";
-      static int node = 0;
-      ImGui::InputText("Name", name, 5);
-      ImGui::InputInt("Node", &node);
+      static char name[32] = "GND";
+      ImGui::InputText("Name", name, 32);
 
       if (ImGui::Button("Add")) {
         ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
@@ -718,13 +738,13 @@ class App {
                     gridSpacing;
         ImVec2 gridCenter = ImVec2(snapX, snapY);
         VisualComponent ground(name, "ground", gridCenter);
-        ground.nodeA = node;
-        ground.nodeB = node;  // Ground only has one connection
+        ground.nodeA = 0;
+        ground.nodeB = 0;  // Ground only has one connection
         ground.color = IM_COL32(64, 64, 64, 255);
-        ground.size =
-            ImVec2(90, 60);  // 90x60 size - nodes align with 30px grid
+        ground.size = ImVec2(90, 60);
         ground.labelOffset = getDefaultLabelOffset("ground", ground.rotation);
         visualComponents.push_back(ground);
+        initializeComponentNodes(visualComponents.size() - 1);
 
         ImGui::CloseCurrentPopup();
       }
@@ -769,10 +789,8 @@ class App {
     ImDrawList* drawList = ImGui::GetWindowDrawList();
 
     // Set the content size for both horizontal and vertical scrolling
-    float extendedWidth =
-        A4_WIDTH * 3.0f;  // Make canvas 3x wider for scrolling
-    float extendedHeight =
-        A4_HEIGHT * 2.0f;  // Make canvas 2x taller for scrolling
+    float extendedWidth = A4_WIDTH * 3.0f;
+    float extendedHeight = A4_HEIGHT * 2.0f;
     ImGui::InvisibleButton("##canvasArea",
                            ImVec2(extendedWidth, extendedHeight));
 
@@ -931,11 +949,6 @@ class App {
 
         // End wire on ESC
         if (ImGui::IsKeyPressed(ImGuiKey_Escape) && isDrawingWire) {
-          // Do NOT add any additional points - use only the points that were
-          // actually clicked The wire ends at the last clicked position, not at
-          // cursor position
-
-          // Check if wire endpoint is close to any component node for
           // auto-connection
           currentWire.endComponentIndex = -1;
           currentWire.endNodeIndex = -1;
@@ -976,6 +989,21 @@ class App {
                 currentWire.endNodeIndex);
 
             visualWires.push_back(currentWire);
+
+            // Create node connection if both ends are connected to components
+            if (currentWire.startComponentIndex != -1 &&
+                currentWire.endComponentIndex != -1) {
+              printf("Creating node connection for completed wire\n");
+              createNodeConnection(
+                  currentWire.startComponentIndex, currentWire.startNodeIndex,
+                  currentWire.endComponentIndex, currentWire.endNodeIndex);
+            } else {
+              printf(
+                  "Wire completed but not both ends connected to components "
+                  "(start: %d, end: %d)\n",
+                  currentWire.startComponentIndex,
+                  currentWire.endComponentIndex);
+            }
           } else if (currentWire.points.size() == 1) {
             // Single point wire - just abandon it since no endpoint was clicked
             printf("Single point wire abandoned on ESC - startComp was: %d\n",
@@ -996,6 +1024,14 @@ class App {
       // Preserve any in-progress wire when exiting wire mode
       if (isDrawingWire && currentWire.points.size() >= 2) {
         visualWires.push_back(currentWire);
+
+        // Create node connection if both ends are connected to components
+        if (currentWire.startComponentIndex != -1 &&
+            currentWire.endComponentIndex != -1) {
+          createNodeConnection(
+              currentWire.startComponentIndex, currentWire.startNodeIndex,
+              currentWire.endComponentIndex, currentWire.endNodeIndex);
+        }
       }
       currentWire.points.clear();
       isDrawingWire = false;
@@ -1047,6 +1083,96 @@ class App {
 
     if (showGraph) {
       ImGui::Text("Graph display not implemented");
+    }
+
+    // Node Connection Display
+    ImGui::Separator();
+    ImGui::Text("Node Connections");
+    ImGui::Separator();
+
+    if (!visualComponents.empty()) {
+      // Display component node assignments
+      for (int i = 0; i < visualComponents.size(); i++) {
+        const auto& comp = visualComponents[i];
+        if (!comp.name.empty()) {
+          if (isGroundComponent(comp)) {
+            // Ground components have only one node (node 0)
+            ImGui::Text("%s: Node 0 (GND)", comp.name.c_str());
+          } else {
+            int nodeA = getNodeNumber(i, 0);
+            int nodeB = getNodeNumber(i, 1);
+
+            ImGui::Text("%s:", comp.name.c_str());
+            ImGui::SameLine();
+            ImGui::Text(" A:%d%s, B:%d%s", nodeA,
+                        getNodePolarity(comp, 0).c_str(), nodeB,
+                        getNodePolarity(comp, 1).c_str());
+          }
+        }
+      }
+
+      // Display active node networks
+      if (!nodeConnections.empty()) {
+        ImGui::Separator();
+        ImGui::Text("Active Networks:");
+
+        for (const auto& connection : nodeConnections) {
+          if (!connection.connectedNodes.empty()) {
+            ImGui::Text("Node %d: %zu components", connection.nodeNumber,
+                        connection.connectedNodes.size());
+
+            // Show connected components in this network
+            for (const auto& [compIdx, nodeIdx] : connection.connectedNodes) {
+              if (compIdx < visualComponents.size()) {
+                ImGui::Text("  - %s node %s",
+                            visualComponents[compIdx].name.c_str(),
+                            (nodeIdx == 0) ? "A" : "B");
+              }
+            }
+          }
+        }
+      }
+
+      // Show total statistics
+      ImGui::Separator();
+      ImGui::Text("Statistics:");
+      ImGui::Text("Total Components: %zu", visualComponents.size());
+      ImGui::Text("Active Networks: %zu", nodeConnections.size());
+      ImGui::Text("Next Node Number: %d", nextNodeNumber);
+
+    } else {
+      ImGui::Text("No components to display");
+    }
+
+    // Circuit Netlist Display
+    ImGui::Separator();
+    ImGui::Text("Circuit Netlist");
+
+    const auto& components = circuit.getComponents();
+    ImGui::Text("Debug: Circuit components count: %zu", components.size());
+
+    if (!components.empty()) {
+      for (const auto& comp : components) {
+        if (comp) {
+          const std::vector<int>& nodes = comp->getNodes();
+          std::string nodeStr = "";
+
+          // Build node list string
+          for (size_t i = 0; i < nodes.size(); i++) {
+            if (i > 0) nodeStr += ", ";
+            nodeStr += std::to_string(nodes[i]);
+          }
+
+          // Display component with its nodes and value
+          ImGui::Text("%s: [%s] %.4f", comp->getName().c_str(), nodeStr.c_str(),
+                      comp->getValue());
+        }
+      }
+
+      ImGui::Separator();
+      ImGui::Text("Total Circuit Components: %zu", components.size());
+    } else {
+      ImGui::Text("No circuit components built yet");
     }
 
     ImGui::End();
@@ -1647,6 +1773,401 @@ class App {
     int snapY =
         ((int)(position.y + gridSpacing / 2) / gridSpacing) * gridSpacing;
     return ImVec2(snapX, snapY);
+  }
+
+  // ============================================================================
+  // NODE CONNECTION SYSTEM FUNCTIONS
+  // ============================================================================
+
+  /**
+   * Checks if a component is a ground component.
+   * @param comp The visual component to check
+   * @return true if component is ground type, false otherwise
+   */
+  bool isGroundComponent(const VisualComponent& comp) {
+    return comp.type == "ground";
+  }
+
+  /**
+   * Determines the polarity of a component node based on component type.
+   * Regular components: NodeA = positive, NodeB = negative
+   * Voltage sources: NodeA = negative, NodeB = positive
+   * @param comp The component to check
+   * @param nodeIndex Node index (0 = NodeA, 1 = NodeB)
+   * @return "+" for positive, "-" for negative
+   */
+  std::string getNodePolarity(const VisualComponent& comp, int nodeIndex) {
+    if (comp.type == "ground") {
+      // Ground components have no polarity - they are reference
+      return "";
+    } else if (comp.type == "voltage_source") {
+      // Voltage source: NodeA = negative, NodeB = positive
+      return (nodeIndex == 1) ? "+" : "-";
+    } else {
+      // Regular components: NodeA = positive, NodeB = negative
+      return (nodeIndex == 0) ? "+" : "-";
+    }
+  }
+
+  /**
+   * Gets the current node number for a specific component node.
+   * @param componentIndex Index of the component in visualComponents
+   * @param nodeIndex Node index (0 = NodeA, 1 = NodeB)
+   * @return Node number (0 = ground, >0 = assigned number, -1 = invalid
+   * component)
+   */
+  int getNodeNumber(int componentIndex, int nodeIndex) {
+    if (componentIndex < 0 || componentIndex >= visualComponents.size()) {
+      return -1;  // Invalid component index
+    }
+
+    std::pair<int, int> componentNode = {componentIndex, nodeIndex};
+    auto it = componentNodeToNumber.find(componentNode);
+
+    // If not found in map, check if it's a ground component
+    if (it == componentNodeToNumber.end()) {
+      if (isGroundComponent(visualComponents[componentIndex])) {
+        return 0;  // Ground components are always node 0
+      }
+      return 0;  // Unconnected nodes default to 0
+    }
+
+    return it->second;
+  }
+
+  /**
+   * Sets a component node to ground (node 0) and updates the mapping.
+   * @param componentIndex Index of the component
+   * @param nodeIndex Node index (0 = NodeA, 1 = NodeB)
+   */
+  void setNodeToGround(int componentIndex, int nodeIndex) {
+    if (componentIndex >= 0 && componentIndex < visualComponents.size()) {
+      componentNodeToNumber[{componentIndex, nodeIndex}] = 0;
+
+      // Update the component's node values
+      if (nodeIndex == 0) {
+        visualComponents[componentIndex].nodeA = 0;
+      } else {
+        visualComponents[componentIndex].nodeB = 0;
+      }
+
+      printf("Set component %s node %s to ground (0)\n",
+             visualComponents[componentIndex].name.c_str(),
+             (nodeIndex == 0) ? "A" : "B");
+    }
+  }
+
+  /**
+   * Converts all nodes with a specific node number to ground (0).
+   * Used when connecting an existing network to ground.
+   * @param nodeNumber The node number to convert to ground
+   */
+  void convertNodeToGround(int nodeNumber) {
+    if (nodeNumber <= 0) return;  // Already ground or invalid
+
+    printf("Converting all nodes with number %d to ground (0)\n", nodeNumber);
+
+    // Update all mappings with this node number to 0
+    for (auto& [componentNode, currentNumber] : componentNodeToNumber) {
+      if (currentNumber == nodeNumber) {
+        currentNumber = 0;
+
+        // Update the actual component values
+        int compIndex = componentNode.first;
+        int nodeIndex = componentNode.second;
+        if (compIndex < visualComponents.size()) {
+          if (nodeIndex == 0) {
+            visualComponents[compIndex].nodeA = 0;
+          } else {
+            visualComponents[compIndex].nodeB = 0;
+          }
+        }
+      }
+    }
+
+    // Remove the connection from nodeConnections
+    nodeConnections.erase(
+        std::remove_if(nodeConnections.begin(), nodeConnections.end(),
+                       [nodeNumber](const NodeConnection& conn) {
+                         return conn.nodeNumber == nodeNumber;
+                       }),
+        nodeConnections.end());
+  }
+
+  /**
+   * Checks if a connection involves a ground component.
+   * @param comp1Index Index of first component
+   * @param node1Index Node index of first component
+   * @param comp2Index Index of second component
+   * @param node2Index Node index of second component
+   * @return true if either component is ground, false otherwise
+   */
+  bool connectionIncludesGround(int comp1Index, int node1Index, int comp2Index,
+                                int node2Index) {
+    bool comp1IsGround =
+        (comp1Index >= 0 && comp1Index < visualComponents.size() &&
+         isGroundComponent(visualComponents[comp1Index]));
+    bool comp2IsGround =
+        (comp2Index >= 0 && comp2Index < visualComponents.size() &&
+         isGroundComponent(visualComponents[comp2Index]));
+
+    return comp1IsGround || comp2IsGround;
+  }
+
+  /**
+   * Handles ground connections by propagating ground to all connected nodes.
+   * @param comp1Index Index of first component
+   * @param node1Index Node index of first component (0=A, 1=B)
+   * @param comp2Index Index of second component
+   * @param node2Index Node index of second component (0=A, 1=B)
+   */
+  void propagateGroundConnection(int comp1Index, int node1Index, int comp2Index,
+                                 int node2Index) {
+    printf("Propagating ground connection between components %d-%s and %d-%s\n",
+           comp1Index, (node1Index == 0) ? "A" : "B", comp2Index,
+           (node2Index == 0) ? "A" : "B");
+
+    // Get existing node numbers for both nodes
+    int existingNode1 = getNodeNumber(comp1Index, node1Index);
+    int existingNode2 = getNodeNumber(comp2Index, node2Index);
+
+    // Convert any existing non-ground networks to ground
+    if (existingNode1 > 0) {
+      convertNodeToGround(existingNode1);
+    }
+    if (existingNode2 > 0) {
+      convertNodeToGround(existingNode2);
+    }
+
+    // Set both nodes to ground
+    setNodeToGround(comp1Index, node1Index);
+    setNodeToGround(comp2Index, node2Index);
+  }
+
+  /**
+   * Handles regular (non-ground) connections between component nodes.
+   * @param comp1Index Index of first component
+   * @param node1Index Node index of first component (0=A, 1=B)
+   * @param comp2Index Index of second component
+   * @param node2Index Node index of second component (0=A, 1=B)
+   */
+  void createRegularConnection(int comp1Index, int node1Index, int comp2Index,
+                               int node2Index) {
+    int existingNode1 = getNodeNumber(comp1Index, node1Index);
+    int existingNode2 = getNodeNumber(comp2Index, node2Index);
+
+    // This function should only be called for non-ground connections
+    // Ground connections are handled by connectionIncludesGround check before
+    // this So we can proceed with regular node assignment without additional
+    // ground checks
+
+    int targetNodeNumber = -1;
+
+    if (existingNode1 > 0 && existingNode2 > 0) {
+      // Both nodes already have numbers - merge the networks
+      targetNodeNumber = std::min(existingNode1, existingNode2);
+      int mergeNodeNumber = std::max(existingNode1, existingNode2);
+
+      // Update all nodes with the higher number to use the lower number
+      for (auto& [componentNode, nodeNumber] : componentNodeToNumber) {
+        if (nodeNumber == mergeNodeNumber) {
+          nodeNumber = targetNodeNumber;
+        }
+      }
+
+      // Merge connections
+      for (auto& connection : nodeConnections) {
+        if (connection.nodeNumber == mergeNodeNumber) {
+          // Find the target connection and merge
+          for (auto& targetConnection : nodeConnections) {
+            if (targetConnection.nodeNumber == targetNodeNumber) {
+              targetConnection.connectedNodes.insert(
+                  connection.connectedNodes.begin(),
+                  connection.connectedNodes.end());
+              break;
+            }
+          }
+        }
+      }
+
+      // Remove the merged connection
+      nodeConnections.erase(
+          std::remove_if(nodeConnections.begin(), nodeConnections.end(),
+                         [mergeNodeNumber](const NodeConnection& conn) {
+                           return conn.nodeNumber == mergeNodeNumber;
+                         }),
+          nodeConnections.end());
+
+      printf("Merged node networks %d and %d into node %d\n", existingNode1,
+             existingNode2, targetNodeNumber);
+
+    } else if (existingNode1 > 0) {
+      // First node has a number, add second node to same network
+      targetNodeNumber = existingNode1;
+
+    } else if (existingNode2 > 0) {
+      // Second node has a number, add first node to same network
+      targetNodeNumber = existingNode2;
+
+    } else {
+      // Neither node has a number, create new network
+      targetNodeNumber = nextNodeNumber++;
+
+      // Create new connection
+      NodeConnection newConnection(targetNodeNumber);
+      nodeConnections.push_back(newConnection);
+
+      printf("Created new node network %d\n", targetNodeNumber);
+    }
+
+    // Update mappings and component values
+    componentNodeToNumber[{comp1Index, node1Index}] = targetNodeNumber;
+    componentNodeToNumber[{comp2Index, node2Index}] = targetNodeNumber;
+
+    // Update component node values
+    if (node1Index == 0) {
+      visualComponents[comp1Index].nodeA = targetNodeNumber;
+    } else {
+      visualComponents[comp1Index].nodeB = targetNodeNumber;
+    }
+
+    if (node2Index == 0) {
+      visualComponents[comp2Index].nodeA = targetNodeNumber;
+    } else {
+      visualComponents[comp2Index].nodeB = targetNodeNumber;
+    }
+
+    // Update the connection's node list
+    for (auto& connection : nodeConnections) {
+      if (connection.nodeNumber == targetNodeNumber) {
+        connection.connectedNodes.insert({comp1Index, node1Index});
+        connection.connectedNodes.insert({comp2Index, node2Index});
+        break;
+      }
+    }
+
+    printf("Connected components %d-%s and %d-%s to node %d\n", comp1Index,
+           (node1Index == 0) ? "A" : "B", comp2Index,
+           (node2Index == 0) ? "A" : "B", targetNodeNumber);
+  }
+
+  /**
+   * Creates a connection between two component nodes.
+   * Automatically handles ground propagation and network merging.
+   * @param comp1Index Index of first component
+   * @param node1Index Node index of first component (0=A, 1=B)
+   * @param comp2Index Index of second component
+   * @param node2Index Node index of second component (0=A, 1=B)
+   */
+  void createNodeConnection(int comp1Index, int node1Index, int comp2Index,
+                            int node2Index) {
+    printf(
+        "DEBUG: createNodeConnection called with comp1=%d, node1=%d, comp2=%d, "
+        "node2=%d\n",
+        comp1Index, node1Index, comp2Index, node2Index);
+
+    // Validate input parameters
+    if (comp1Index < 0 || comp1Index >= visualComponents.size() ||
+        comp2Index < 0 || comp2Index >= visualComponents.size() ||
+        node1Index < 0 || node1Index > 1 || node2Index < 0 || node2Index > 1) {
+      printf(
+          "Invalid connection parameters: comp1=%d, node1=%d, comp2=%d, "
+          "node2=%d\n",
+          comp1Index, node1Index, comp2Index, node2Index);
+      return;
+    }
+
+    printf("DEBUG: Connection is valid, components: %s and %s\n",
+           visualComponents[comp1Index].name.c_str(),
+           visualComponents[comp2Index].name.c_str());
+
+    // Check if connection involves ground
+    if (connectionIncludesGround(comp1Index, node1Index, comp2Index,
+                                 node2Index)) {
+      propagateGroundConnection(comp1Index, node1Index, comp2Index, node2Index);
+    } else {
+      createRegularConnection(comp1Index, node1Index, comp2Index, node2Index);
+    }
+
+    // Update all component node values to ensure consistency
+    updateAllComponentNodeValues();
+
+    // Update circuit component nodes when connections change
+    updateCircuitComponentNodes();
+  }
+
+  /**
+   * Updates all component nodeA and nodeB values based on current connections.
+   * Should be called after any connection changes to ensure consistency.
+   */
+  void updateAllComponentNodeValues() {
+    for (int i = 0; i < visualComponents.size(); i++) {
+      visualComponents[i].nodeA = getNodeNumber(i, 0);
+      visualComponents[i].nodeB = getNodeNumber(i, 1);
+
+      // Ground components always have both nodes as 0
+      if (isGroundComponent(visualComponents[i])) {
+        visualComponents[i].nodeA = 0;
+        visualComponents[i].nodeB = 0;
+        componentNodeToNumber[{i, 0}] = 0;
+        componentNodeToNumber[{i, 1}] = 0;
+      }
+    }
+  }
+
+  /**
+   * Initializes a newly placed component for node connection system.
+   * Sets up ground components properly and assigns default node values.
+   * @param componentIndex Index of the component that was just placed
+   */
+  void initializeComponentNodes(int componentIndex) {
+    if (componentIndex < 0 || componentIndex >= visualComponents.size()) {
+      return;
+    }
+
+    auto& comp = visualComponents[componentIndex];
+
+    if (isGroundComponent(comp)) {
+      // Ground components have only one connection node (node 0)
+      comp.nodeA = 0;
+      comp.nodeB = 0;  // Both A and B point to the same ground node
+      componentNodeToNumber[{componentIndex, 0}] = 0;
+      componentNodeToNumber[{componentIndex, 1}] = 0;
+
+      printf("Initialized ground component %s with single node 0 (GND)\n",
+             comp.name.c_str());
+    } else {
+      // Regular components start unconnected (node 0 by default)
+      comp.nodeA = 0;
+      comp.nodeB = 0;
+
+      printf("Initialized component %s with default nodes 0,0\n",
+             comp.name.c_str());
+    }
+  }
+
+  /**
+   * Updates circuit component node assignments based on current visual
+   * connections. Called when wire connections change node assignments.
+   */
+  void updateCircuitComponentNodes() {
+    const auto& circuitComponents = circuit.getComponents();
+
+    // Update each circuit component's nodes based on visual component nodes
+    for (int i = 0; i < visualComponents.size() && i < circuitComponents.size();
+         i++) {
+      if (circuitComponents[i]) {
+        const auto& visualComp = visualComponents[i];
+        int nodeA = getNodeNumber(i, 0);
+        int nodeB = getNodeNumber(i, 1);
+
+        // Update the circuit component's nodes
+        circuitComponents[i]->setNodes({nodeA, nodeB});
+
+        printf("Updated circuit component %s: nodes %d,%d\n",
+               visualComp.name.c_str(), nodeA, nodeB);
+      }
+    }
   }
 
   /**
