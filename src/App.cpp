@@ -1,6 +1,7 @@
 #include <SFML/Graphics.hpp>
 #include <cmath>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -166,6 +167,7 @@ class App {
   ImVec2 selectionStart;
   ImVec2 selectionEnd;
   std::vector<int> selectedComponents;
+  std::vector<int> selectedWires;
 
  public:
   Circuit circuit;
@@ -300,7 +302,7 @@ class App {
    */
   void renderSimpleToolbar() {
     ImGui::SetNextWindowPos(ImVec2(0, ImGui::GetFrameHeight()));
-    ImGui::SetNextWindowSize(ImVec2(windowSize.x, 80));
+    ImGui::SetNextWindowSize(ImVec2(windowSize.x, 70));
     ImGui::Begin("Toolbar", nullptr,
                  ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
                      ImGuiWindowFlags_NoTitleBar);
@@ -311,7 +313,7 @@ class App {
 
     // Add spacing between buttons and remove button rounding
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 0.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.5f);  // No button radius
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 1.0f);  // No button radius
 
     // Light blue color for all toolbar buttons
     ImGui::PushStyleColor(ImGuiCol_Button,
@@ -354,6 +356,21 @@ class App {
 
     renderComponentButtons();
 
+    // Add instructions for selection and deletion
+    ImGui::Separator();
+    ImGui::Text("Selection:");
+    ImGui::TextWrapped("• Drag to select area");
+    ImGui::TextWrapped("• Ctrl+Click for multi-select");
+    ImGui::TextWrapped("• Del/Backspace to remove");
+    ImGui::TextWrapped("• ESC to clear selection");
+
+    // Show current selection count
+    if (!selectedComponents.empty() || !selectedWires.empty()) {
+      ImGui::Separator();
+      ImGui::Text("Selected: %d components, %d wires",
+                  (int)selectedComponents.size(), (int)selectedWires.size());
+    }
+
     // Restore original colors and spacing
     ImGui::PopStyleColor(3);  // Pop button colors
     ImGui::PopStyleVar(2);    // Pop spacing and rounding
@@ -379,7 +396,7 @@ class App {
       ImGui::PushID("resistor");
       resistorClicked =
           ImGui::ImageButton(componentTextures["resistor"],
-                             sf::Vector2f(buttonWidth - 10, buttonHeight - 10));
+                             sf::Vector2f(buttonWidth - 10, buttonHeight - 8));
       ImGui::PopID();
     } else {
       resistorClicked =
@@ -397,7 +414,7 @@ class App {
       ImGui::PushID("inductor");
       inductorClicked =
           ImGui::ImageButton(componentTextures["inductor"],
-                             sf::Vector2f(buttonWidth - 10, buttonHeight - 10));
+                             sf::Vector2f(buttonWidth - 10, buttonHeight - 8));
       ImGui::PopID();
     } else {
       inductorClicked =
@@ -415,7 +432,7 @@ class App {
       ImGui::PushID("capacitor");
       capacitorClicked =
           ImGui::ImageButton(componentTextures["capacitor"],
-                             sf::Vector2f(buttonWidth - 10, buttonHeight - 10));
+                             sf::Vector2f(buttonWidth - 10, buttonHeight - 8));
       ImGui::PopID();
     } else {
       capacitorClicked =
@@ -441,7 +458,7 @@ class App {
       ImGui::PushID("voltage_source");
       voltageClicked =
           ImGui::ImageButton(componentTextures["voltage_source"],
-                             sf::Vector2f(buttonWidth - 10, buttonHeight - 10));
+                             sf::Vector2f(buttonWidth - 10, buttonHeight - 8));
       ImGui::PopID();
     } else {
       voltageClicked =
@@ -459,7 +476,7 @@ class App {
       ImGui::PushID("current_source");
       currentClicked =
           ImGui::ImageButton(componentTextures["current_source"],
-                             sf::Vector2f(buttonWidth - 10, buttonHeight - 10));
+                             sf::Vector2f(buttonWidth - 10, buttonHeight - 8));
       ImGui::PopID();
     } else {
       currentClicked =
@@ -689,15 +706,12 @@ class App {
 
     if (ImGui::BeginPopup("GNDPopup")) {
       ImGui::Text("Add Ground");
-      static char name[32] = "GND";
+      static char name[5] = "GND";
       static int node = 0;
-      ImGui::InputText("Name", name, 32);
+      ImGui::InputText("Name", name, 5);
       ImGui::InputInt("Node", &node);
 
       if (ImGui::Button("Add")) {
-        // circuit.addGround(...) - implement when available
-
-        // Add visual component to canvas, snapped to grid
         ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
         int snapX = ((int)(canvasCenter.x + gridSpacing / 2) / gridSpacing) *
                     gridSpacing;
@@ -823,8 +837,20 @@ class App {
           if (!isDrawingWire) {
             // Start new wire
             currentWire.points.clear();
-            currentWire.points.push_back(cursorPos);
-            wireCurrentEnd = cursorPos;
+
+            // Snap to grid if not snapping to component
+            ImVec2 startPoint = cursorPos;
+            if (componentIndex == -1) {
+              // Convert to canvas-relative coordinates for grid snapping
+              ImVec2 canvasRelativePos =
+                  ImVec2(cursorPos.x - canvasPos.x, cursorPos.y - canvasPos.y);
+              ImVec2 snappedPos = snapToGrid(canvasRelativePos);
+              startPoint = ImVec2(canvasPos.x + snappedPos.x,
+                                  canvasPos.y + snappedPos.y);
+            }
+
+            currentWire.points.push_back(startPoint);
+            wireCurrentEnd = startPoint;
             isDrawingWire = true;
 
             // Store start connection if snapped to component
@@ -832,12 +858,12 @@ class App {
               currentWire.startComponentIndex = componentIndex;
               currentWire.startNodeIndex = nodeIndex;
               printf("Wire started on component %d, node %d at (%.1f, %.1f)\n",
-                     componentIndex, nodeIndex, cursorPos.x, cursorPos.y);
+                     componentIndex, nodeIndex, startPoint.x, startPoint.y);
             } else {
               currentWire.startComponentIndex = -1;
               currentWire.startNodeIndex = -1;
-              printf("Wire started on canvas at (%.1f, %.1f)\n", cursorPos.x,
-                     cursorPos.y);
+              printf("Wire started on canvas at (%.1f, %.1f)\n", startPoint.x,
+                     startPoint.y);
             }
           } else {
             // Add new point to existing wire using constrained position
@@ -848,11 +874,22 @@ class App {
         // Draw current wire while drawing
         if (isDrawingWire) {
           // Constrain wire to 90-degree angles (horizontal or vertical only)
+          // and snap to grid
           ImVec2 constrainedEnd = cursorPos;
+
+          // If not snapped to a component, snap cursor to grid first
+          if (componentIndex == -1) {
+            ImVec2 canvasRelativePos =
+                ImVec2(cursorPos.x - canvasPos.x, cursorPos.y - canvasPos.y);
+            ImVec2 snappedPos = snapToGrid(canvasRelativePos);
+            constrainedEnd =
+                ImVec2(canvasPos.x + snappedPos.x, canvasPos.y + snappedPos.y);
+          }
+
           if (!currentWire.points.empty()) {
             ImVec2 lastPoint = currentWire.points.back();
-            float deltaX = abs(cursorPos.x - lastPoint.x);
-            float deltaY = abs(cursorPos.y - lastPoint.y);
+            float deltaX = abs(constrainedEnd.x - lastPoint.x);
+            float deltaY = abs(constrainedEnd.y - lastPoint.y);
 
             // Choose direction with larger movement
             if (deltaX > deltaY) {
@@ -861,6 +898,16 @@ class App {
             } else {
               // Vertical movement - lock X to last point position
               constrainedEnd.x = lastPoint.x;
+            }
+
+            // Snap the constrained end to grid (unless it's a component
+            // connection)
+            if (componentIndex == -1) {
+              ImVec2 canvasRelativeEnd = ImVec2(constrainedEnd.x - canvasPos.x,
+                                                constrainedEnd.y - canvasPos.y);
+              ImVec2 snappedEnd = snapToGrid(canvasRelativeEnd);
+              constrainedEnd = ImVec2(canvasPos.x + snappedEnd.x,
+                                      canvasPos.y + snappedEnd.y);
             }
           }
           wireCurrentEnd = constrainedEnd;
@@ -1036,9 +1083,12 @@ class App {
     window.clear(appBackColor);  // Dark background for application
     ImGui::SFML::Render(window);
 
-    // Draw component sprites on top of ImGui
-    for (const auto& pair : componentSprites) {
-      window.draw(pair.second);
+    // Draw component sprites on top of ImGui (only for existing components)
+    for (const auto& comp : visualComponents) {
+      auto spriteIter = componentSprites.find(comp.name);
+      if (spriteIter != componentSprites.end()) {
+        window.draw(spriteIter->second);
+      }
     }
 
     window.display();
@@ -1253,6 +1303,133 @@ class App {
   }
 
   /**
+   * Deletes all selected components and wires from the canvas.
+   */
+  void deleteSelectedItems() {
+    if (selectedComponents.empty() && selectedWires.empty()) {
+      return;  // Nothing to delete
+    }
+
+    // Count items being deleted for feedback
+    int deletedComponents = selectedComponents.size();
+    int deletedWires = selectedWires.size();
+
+    // Delete selected wires (in reverse order to maintain indices)
+    std::sort(selectedWires.rbegin(), selectedWires.rend());
+    for (int wireIndex : selectedWires) {
+      if (wireIndex >= 0 && wireIndex < visualWires.size()) {
+        visualWires.erase(visualWires.begin() + wireIndex);
+      }
+    }
+
+    // Delete selected components and their corresponding sprites (in reverse
+    // order to maintain indices)
+    std::sort(selectedComponents.rbegin(), selectedComponents.rend());
+    for (int compIndex : selectedComponents) {
+      if (compIndex >= 0 && compIndex < visualComponents.size()) {
+        // Remove corresponding SFML sprite before deleting the component
+        const std::string& componentName = visualComponents[compIndex].name;
+        auto spriteIter = componentSprites.find(componentName);
+        if (spriteIter != componentSprites.end()) {
+          componentSprites.erase(spriteIter);
+        }
+
+        // Remove the visual component
+        visualComponents.erase(visualComponents.begin() + compIndex);
+      }
+    }
+
+    // Update wire connections after component deletion
+    updateWireConnectionsAfterDeletion();
+
+    // Clean up any orphaned sprites (additional safety measure)
+    cleanupOrphanedSprites();
+
+    // Clear selections after deletion
+    clearAllSelections();
+    selectedComponentIndex = -1;
+    isDraggingComponent = false;
+    isSelecting = false;
+
+    // Optional: Print deletion feedback to console for debugging
+    // printf("Deleted %d components and %d wires\n", deletedComponents,
+    // deletedWires);
+  }
+
+  /**
+   * Removes orphaned SFML sprites that no longer correspond to existing visual
+   * components.
+   */
+  void cleanupOrphanedSprites() {
+    // Create a set of existing component names for fast lookup
+    std::set<std::string> existingComponentNames;
+    for (const auto& comp : visualComponents) {
+      existingComponentNames.insert(comp.name);
+    }
+
+    // Remove sprites that don't have corresponding components
+    auto spriteIter = componentSprites.begin();
+    while (spriteIter != componentSprites.end()) {
+      if (existingComponentNames.find(spriteIter->first) ==
+          existingComponentNames.end()) {
+        spriteIter = componentSprites.erase(spriteIter);
+      } else {
+        ++spriteIter;
+      }
+    }
+  }
+
+  /**
+   * Updates wire connections after component deletion by removing invalid
+   * references.
+   */
+  void updateWireConnectionsAfterDeletion() {
+    // Clean up wire connections that reference deleted components
+    for (auto& wire : visualWires) {
+      // Check start component connection
+      if (wire.startComponentIndex >= 0 &&
+          wire.startComponentIndex >= visualComponents.size()) {
+        wire.startComponentIndex = -1;
+        wire.startNodeIndex = -1;
+      }
+
+      // Check end component connection
+      if (wire.endComponentIndex >= 0 &&
+          wire.endComponentIndex >= visualComponents.size()) {
+        wire.endComponentIndex = -1;
+        wire.endNodeIndex = -1;
+      }
+    }
+
+    // Update component indices for remaining wires
+    // This is needed because deleting components shifts indices
+    for (auto& wire : visualWires) {
+      int deletedComponentsBefore = 0;
+
+      // Count deleted components before the start component
+      if (wire.startComponentIndex >= 0) {
+        for (int deletedIndex : selectedComponents) {
+          if (deletedIndex < wire.startComponentIndex) {
+            deletedComponentsBefore++;
+          }
+        }
+        wire.startComponentIndex -= deletedComponentsBefore;
+      }
+
+      deletedComponentsBefore = 0;
+      // Count deleted components before the end component
+      if (wire.endComponentIndex >= 0) {
+        for (int deletedIndex : selectedComponents) {
+          if (deletedIndex < wire.endComponentIndex) {
+            deletedComponentsBefore++;
+          }
+        }
+        wire.endComponentIndex -= deletedComponentsBefore;
+      }
+    }
+  }
+
+  /**
    * Handles component selection logic including single-click, multi-selection,
    * and drag-selection rectangle. Selected components remain grouped until
    * mouse click on empty space or ESC key is pressed.
@@ -1261,10 +1438,17 @@ class App {
     // Handle ESC key to clear selection
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
       clearAllSelections();
-      selectedComponents.clear();
       selectedComponentIndex = -1;
       isDraggingComponent = false;
       isSelecting = false;
+      return;
+    }
+
+    // Handle Delete key to delete selected items
+    if (ImGui::IsKeyPressed(ImGuiKey_Delete) ||
+        ImGui::IsKeyPressed(ImGuiKey_Backspace) ||
+        (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_X))) {
+      deleteSelectedItems();
       return;
     }
 
@@ -1391,21 +1575,22 @@ class App {
   }
 
   /**
-   * Clears selection state for all components.
+   * Clears selection state for all components and wires.
    */
   void clearAllSelections() {
     for (auto& comp : visualComponents) {
       comp.isSelected = false;
     }
+    selectedComponents.clear();
+    selectedWires.clear();
   }
 
   /**
-   * Updates component selection based on selection rectangle.
+   * Updates component and wire selection based on selection rectangle.
    */
   void updateRectangleSelection(ImVec2 rectMin, ImVec2 rectMax) {
     if (!ImGui::GetIO().KeyCtrl) {
       clearAllSelections();
-      selectedComponents.clear();
     }
 
     // Select components that intersect with selection rectangle
@@ -1428,6 +1613,41 @@ class App {
         }
       }
     }
+
+    // Select wires that have any point within the selection rectangle
+    for (int i = 0; i < visualWires.size(); i++) {
+      const VisualWire& wire = visualWires[i];
+      if (wire.points.size() < 2) continue;
+
+      bool wireSelected = false;
+
+      // Check if any wire point is within the selection rectangle
+      for (const ImVec2& point : wire.points) {
+        if (point.x >= rectMin.x && point.x <= rectMax.x &&
+            point.y >= rectMin.y && point.y <= rectMax.y) {
+          wireSelected = true;
+          break;
+        }
+      }
+
+      if (wireSelected) {
+        if (std::find(selectedWires.begin(), selectedWires.end(), i) ==
+            selectedWires.end()) {
+          selectedWires.push_back(i);
+        }
+      }
+    }
+  }
+
+  /**
+   * Snaps a coordinate to the nearest grid point.
+   */
+  ImVec2 snapToGrid(ImVec2 position) {
+    int snapX =
+        ((int)(position.x + gridSpacing / 2) / gridSpacing) * gridSpacing;
+    int snapY =
+        ((int)(position.y + gridSpacing / 2) / gridSpacing) * gridSpacing;
+    return ImVec2(snapX, snapY);
   }
 
   /**
@@ -1459,6 +1679,16 @@ class App {
           if (compIndex >= 0 && compIndex < visualComponents.size()) {
             visualComponents[compIndex].position.x += delta.x;
             visualComponents[compIndex].position.y += delta.y;
+          }
+        }
+
+        // Move all selected wires by the same delta
+        for (int wireIndex : selectedWires) {
+          if (wireIndex >= 0 && wireIndex < visualWires.size()) {
+            for (ImVec2& point : visualWires[wireIndex].points) {
+              point.x += delta.x;
+              point.y += delta.y;
+            }
           }
         }
       }
@@ -1503,12 +1733,13 @@ class App {
    * are grouped.
    */
   void drawGroupBoundingBox(ImDrawList* drawList) {
-    if (selectedComponents.empty()) return;
+    if (selectedComponents.empty() && selectedWires.empty()) return;
 
-    // Calculate bounding box for all selected components
+    // Calculate bounding box for all selected components and wires
     ImVec2 minPos = ImVec2(FLT_MAX, FLT_MAX);
     ImVec2 maxPos = ImVec2(-FLT_MAX, -FLT_MAX);
 
+    // Include selected components in bounding box
     for (int compIndex : selectedComponents) {
       if (compIndex >= 0 && compIndex < visualComponents.size()) {
         const VisualComponent& comp = visualComponents[compIndex];
@@ -1521,6 +1752,19 @@ class App {
         minPos.y = std::min(minPos.y, compMin.y);
         maxPos.x = std::max(maxPos.x, compMax.x);
         maxPos.y = std::max(maxPos.y, compMax.y);
+      }
+    }
+
+    // Include selected wires in bounding box
+    for (int wireIndex : selectedWires) {
+      if (wireIndex >= 0 && wireIndex < visualWires.size()) {
+        const VisualWire& wire = visualWires[wireIndex];
+        for (const ImVec2& point : wire.points) {
+          minPos.x = std::min(minPos.x, point.x - 5);
+          minPos.y = std::min(minPos.y, point.y - 5);
+          maxPos.x = std::max(maxPos.x, point.x + 5);
+          maxPos.y = std::max(maxPos.y, point.y + 5);
+        }
       }
     }
 
@@ -1809,8 +2053,14 @@ class App {
    * Draw all visual wires on the canvas
    */
   void drawVisualWires(ImDrawList* drawList, ImVec2 canvasPos) {
-    for (const auto& wire : visualWires) {
+    for (int wireIndex = 0; wireIndex < visualWires.size(); wireIndex++) {
+      const auto& wire = visualWires[wireIndex];
       if (wire.points.size() < 2) continue;  // Need at least 2 points
+
+      // Check if this wire is selected
+      bool isWireSelected =
+          std::find(selectedWires.begin(), selectedWires.end(), wireIndex) !=
+          selectedWires.end();
 
       std::vector<ImVec2> actualPoints = wire.points;
 
@@ -1836,15 +2086,25 @@ class App {
         actualPoints.back() = (wire.endNodeIndex == 0) ? nodeA : nodeB;
       }
 
-      // Draw all wire segments as one continuous line
+      // Draw all wire segments with selection highlighting
+      ImU32 wireColor = isWireSelected
+                            ? IM_COL32(255, 255, 0, 255)
+                            : wire.color;  // Yellow for selected wires
+      float wireThickness = isWireSelected
+                                ? wire.thickness + 1.5f
+                                : wire.thickness;  // Thicker for selected wires
+
       for (size_t i = 0; i < actualPoints.size() - 1; i++) {
-        drawList->AddLine(actualPoints[i], actualPoints[i + 1], wire.color,
-                          wire.thickness);
+        drawList->AddLine(actualPoints[i], actualPoints[i + 1], wireColor,
+                          wireThickness);
       }
 
-      // Draw connection points
+      // Draw connection points with selection highlighting
+      ImU32 pointColor = isWireSelected ? IM_COL32(255, 255, 0, 255)
+                                        : IM_COL32(0, 0, 255, 255);
+      float pointSize = isWireSelected ? 3.0f : 2.0f;
       for (const ImVec2& point : actualPoints) {
-        drawList->AddCircleFilled(point, 2.0f, IM_COL32(0, 0, 255, 255));
+        drawList->AddCircleFilled(point, pointSize, pointColor);
       }
     }
   }
