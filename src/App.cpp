@@ -366,6 +366,34 @@ class App {
     ImGui::SameLine();
     if (ImGui::Button("Run", ImVec2(buttonWidth, buttonHeight))) {
       solution_ = MNASolver::solveDC(circuit);
+      //==================
+      // Step 3: Interpret and print the results
+      printf("Solution vector size: %zu\n", solution_.size());
+
+      // The solution vector 'x' contains node voltages first, then currents.
+      const int num_nodes = circuit.getNodeCount();
+
+      // Print node voltages
+      for (int i = 0; i < num_nodes; ++i) {
+        printf("Voltage at Node %d: %.2f V\n", (i + 1), solution_(i));
+      }
+
+      // Print currents through voltage sources and inductors
+      std::vector<std::string> current_names;
+      for (const auto& comp : circuit.getComponents()) {
+        if (dynamic_cast<VoltageSource*>(comp.get()) ||
+            dynamic_cast<Inductor*>(comp.get())) {
+          current_names.push_back(comp->getName());
+        }
+      }
+
+      int current_idx_offset = num_nodes;
+      for (size_t i = 0; i < current_names.size(); ++i) {
+        printf("Current through %s: %.4f A\n", current_names[i].c_str(),
+               solution_(current_idx_offset + i));
+      }
+
+      //==================
     }
 
     ImGui::SameLine();
