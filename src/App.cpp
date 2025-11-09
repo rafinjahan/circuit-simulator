@@ -990,13 +990,44 @@ class App {
 
             visualWires.push_back(currentWire);
 
-            // Create node connection if both ends are connected to components
+            // Handle different wire connection scenarios
             if (currentWire.startComponentIndex != -1 &&
                 currentWire.endComponentIndex != -1) {
+              // Both ends connected to components - create
+              // component-to-component connection
               printf("Creating node connection for completed wire\n");
               createNodeConnection(
                   currentWire.startComponentIndex, currentWire.startNodeIndex,
                   currentWire.endComponentIndex, currentWire.endNodeIndex);
+            } else if (currentWire.startComponentIndex != -1 &&
+                       currentWire.endComponentIndex == -1) {
+              // Wire starts from component but doesn't end on component
+              // Check if it ends on an existing wire
+              ImVec2 wireEndPoint = currentWire.points.back();
+              int existingWireIndex = findWireAtPoint(wireEndPoint, 15.0f);
+
+              if (existingWireIndex != -1) {
+                int existingWireNodeNumber =
+                    getWireNodeNumber(existingWireIndex);
+                if (existingWireNodeNumber > 0) {
+                  printf("Wire ending on existing wire %d with node %d\n",
+                         existingWireIndex, existingWireNodeNumber);
+                  connectComponentToWireNode(currentWire.startComponentIndex,
+                                             currentWire.startNodeIndex,
+                                             existingWireNodeNumber);
+                  // Update all components and circuit
+                  updateAllComponentNodeValues();
+                  updateCircuitComponentNodes();
+                } else {
+                  printf("Wire ends on wire %d but it has no node number\n",
+                         existingWireIndex);
+                }
+              } else {
+                printf(
+                    "Wire from component %d doesn't end on component or "
+                    "existing wire\n",
+                    currentWire.startComponentIndex);
+              }
             } else {
               printf(
                   "Wire completed but not both ends connected to components "
@@ -1025,12 +1056,34 @@ class App {
       if (isDrawingWire && currentWire.points.size() >= 2) {
         visualWires.push_back(currentWire);
 
-        // Create node connection if both ends are connected to components
+        // Handle different wire connection scenarios
         if (currentWire.startComponentIndex != -1 &&
             currentWire.endComponentIndex != -1) {
+          // Both ends connected to components
           createNodeConnection(
               currentWire.startComponentIndex, currentWire.startNodeIndex,
               currentWire.endComponentIndex, currentWire.endNodeIndex);
+        } else if (currentWire.startComponentIndex != -1 &&
+                   currentWire.endComponentIndex == -1) {
+          // Wire starts from component but doesn't end on component
+          // Check if it ends on an existing wire
+          ImVec2 wireEndPoint = currentWire.points.back();
+          int existingWireIndex = findWireAtPoint(wireEndPoint, 15.0f);
+
+          if (existingWireIndex != -1) {
+            int existingWireNodeNumber = getWireNodeNumber(existingWireIndex);
+            if (existingWireNodeNumber > 0) {
+              printf(
+                  "Wire ending on existing wire %d with node %d (mode exit)\n",
+                  existingWireIndex, existingWireNodeNumber);
+              connectComponentToWireNode(currentWire.startComponentIndex,
+                                         currentWire.startNodeIndex,
+                                         existingWireNodeNumber);
+              // Update all components and circuit
+              updateAllComponentNodeValues();
+              updateCircuitComponentNodes();
+            }
+          }
         }
       }
       currentWire.points.clear();
@@ -2144,6 +2197,160 @@ class App {
       printf("Initialized component %s with default nodes 0,0\n",
              comp.name.c_str());
     }
+  }
+
+  /**
+   * Finds an existing wire that is close to the given point.
+   * @param point The point to check
+   * @param tolerance Maximum distance to consider "close"
+   * @return Index of the wire if found, -1 if no wire is close enough
+   */
+  int findWireAtPoint(ImVec2 point, float tolerance = 10.0f) {
+    for (int wireIndex = 0; wireIndex < visualWires.size(); wireIndex++) {
+      const auto& wire = visualWires[wireIndex];
+
+      // Check each segment of the wire
+      for (int i = 0; i < wire.points.size() - 1; i++) {
+        ImVec2 segmentStart = wire.points[i];
+        ImVec2 segmentEnd = wire.points[i + 1];
+
+        // Calculate distance from point to line segment
+        float dist =
+            distanceFromPointToLineSegment(point, segmentStart, segmentEnd);
+
+        if (dist <= tolerance) {
+          printf("Found wire %d at distance %.2f from point (%.1f, %.1f)\n",
+                 wireIndex, dist, point.x, point.y);
+          return wireIndex;
+        }
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Calculates the distance from a point to a line segment.
+   */
+  float distanceFromPointToLineSegment(ImVec2 point, ImVec2 lineStart,
+                                       ImVec2 lineEnd) {
+    ImVec2 line = ImVec2(lineEnd.x - lineStart.x, lineEnd.y - lineStart.y);
+    ImVec2 pointToStart = ImVec2(point.x - lineStart.x, point.y - lineStart.y);
+
+    float lineLength = sqrt(line.x * line.x + line.y * line.y);
+    if (lineLength == 0) {
+      // Line segment is just a point
+      return sqrt(pointToStart.x * pointToStart.x +
+                  pointToStart.y * pointToStart.y);
+    }
+
+    // Project point onto line
+    float projection = (pointToStart.x * line.x + pointToStart.y * line.y) /
+                       (lineLength * lineLength);
+
+    if (projection < 0) {
+      // Point is closest to line start
+      return sqrt(pointToStart.x * pointToStart.x +
+                  pointToStart.y * pointToStart.y);
+    } else if (projection > 1) {
+      // Point is closest to line end
+      ImVec2 pointToEnd = ImVec2(point.x - lineEnd.x, point.y - lineEnd.y);
+      return sqrt(pointToEnd.x * pointToEnd.x + pointToEnd.y * pointToEnd.y);
+    } else {
+      // Point projects onto the line segment
+      ImVec2 projected = ImVec2(lineStart.x + projection * line.x,
+                                lineStart.y + projection * line.y);
+      ImVec2 pointToProjected =
+          ImVec2(point.x - projected.x, point.y - projected.y);
+      return sqrt(pointToProjected.x * pointToProjected.x +
+                  pointToProjected.y * pointToProjected.y);
+    }
+  }
+
+  /**
+   * Gets the node number associated with an existing wire.
+   * @param wireIndex Index of the wire in visualWires
+   * @return Node number of the wire, or 0 if no node assigned
+   */
+  int getWireNodeNumber(int wireIndex) {
+    if (wireIndex < 0 || wireIndex >= visualWires.size()) {
+      return 0;
+    }
+
+    const auto& wire = visualWires[wireIndex];
+
+    // Check the start component node
+    if (wire.startComponentIndex != -1) {
+      int startNodeNumber =
+          getNodeNumber(wire.startComponentIndex, wire.startNodeIndex);
+      if (startNodeNumber > 0) {
+        printf("Wire %d has node number %d from start component\n", wireIndex,
+               startNodeNumber);
+        return startNodeNumber;
+      }
+    }
+
+    // Check the end component node
+    if (wire.endComponentIndex != -1) {
+      int endNodeNumber =
+          getNodeNumber(wire.endComponentIndex, wire.endNodeIndex);
+      if (endNodeNumber > 0) {
+        printf("Wire %d has node number %d from end component\n", wireIndex,
+               endNodeNumber);
+        return endNodeNumber;
+      }
+    }
+
+    printf("Wire %d has no assigned node number\n", wireIndex);
+    return 0;
+  }
+
+  /**
+   * Connects a component node to an existing wire's node network.
+   * @param componentIndex Index of the component
+   * @param nodeIndex Node index of the component (0=A, 1=B)
+   * @param wireNodeNumber Node number from the existing wire
+   */
+  void connectComponentToWireNode(int componentIndex, int nodeIndex,
+                                  int wireNodeNumber) {
+    if (wireNodeNumber <= 0) {
+      printf("Cannot connect to wire node: invalid node number %d\n",
+             wireNodeNumber);
+      return;
+    }
+
+    printf("Connecting component %s node %s to wire node %d\n",
+           visualComponents[componentIndex].name.c_str(),
+           (nodeIndex == 0) ? "A" : "B", wireNodeNumber);
+
+    // Update the component node mapping
+    componentNodeToNumber[{componentIndex, nodeIndex}] = wireNodeNumber;
+
+    // Update the component's node value
+    if (nodeIndex == 0) {
+      visualComponents[componentIndex].nodeA = wireNodeNumber;
+    } else {
+      visualComponents[componentIndex].nodeB = wireNodeNumber;
+    }
+
+    // Find the existing node connection and add this component to it
+    for (auto& connection : nodeConnections) {
+      if (connection.nodeNumber == wireNodeNumber) {
+        connection.connectedNodes.insert({componentIndex, nodeIndex});
+        printf("Added component %s node %s to existing node network %d\n",
+               visualComponents[componentIndex].name.c_str(),
+               (nodeIndex == 0) ? "A" : "B", wireNodeNumber);
+        return;
+      }
+    }
+
+    // If no existing connection found, create a new one
+    NodeConnection newConnection(wireNodeNumber);
+    newConnection.connectedNodes.insert({componentIndex, nodeIndex});
+    nodeConnections.push_back(newConnection);
+
+    printf("Created new node network %d for component %s node %s\n",
+           wireNodeNumber, visualComponents[componentIndex].name.c_str(),
+           (nodeIndex == 0) ? "A" : "B");
   }
 
   /**
