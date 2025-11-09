@@ -41,7 +41,6 @@ class App {
         measureMax(false),
         measureMin(false),
         showGraph(false),
-        showNodeConnections(false),
         wireMode(false),
         isDrawingWire(false) {
     window.create(sf::VideoMode(1280, 720), "Circuit Simulator");
@@ -86,7 +85,6 @@ class App {
   bool measureMax;
   bool measureMin;
   bool showGraph;
-  bool showNodeConnections;  // Toggle for visual node connection highlights
   bool wireMode;
   bool isDrawingWire;
   ImVec2 wireStart;
@@ -362,10 +360,6 @@ class App {
       ImGui::MenuItem("Min", nullptr, &measureMin);
       ImGui::MenuItem("Show Graph", nullptr, &showGraph);
 
-      ImGui::Separator();
-      ImGui::Text("Display:");
-      ImGui::MenuItem("Show Node Connections", nullptr, &showNodeConnections);
-
       ImGui::EndPopup();
     }
 
@@ -410,112 +404,49 @@ class App {
     float buttonHeight = 50.0f;
     float buttonWidth = 80.0f;  // Fixed width for all buttons
 
-    // Component buttons with images
-    // Resistor
-    bool resistorClicked = false;
-    if (componentTextures.find("resistor") != componentTextures.end()) {
-      ImGui::PushID("resistor");
-      resistorClicked =
-          ImGui::ImageButton(componentTextures["resistor"],
-                             sf::Vector2f(buttonWidth - 10, buttonHeight - 8));
-      ImGui::PopID();
-    } else {
-      resistorClicked =
-          ImGui::Button("Resistor", ImVec2(buttonWidth, buttonHeight));
-    }
-    if (resistorClicked) {
-      wireMode = false;  // Disable wire mode when other component is selected
-      ImGui::OpenPopup("ResistorPopup");
-    }
+    struct ComponentButton {
+      std::string name;
+      std::string label;
+      bool useImage;
+      std::string popupName;
+    };
 
-    ImGui::SameLine();
-    // Inductor
-    bool inductorClicked = false;
-    if (componentTextures.find("inductor") != componentTextures.end()) {
-      ImGui::PushID("inductor");
-      inductorClicked =
-          ImGui::ImageButton(componentTextures["inductor"],
-                             sf::Vector2f(buttonWidth - 10, buttonHeight - 8));
-      ImGui::PopID();
-    } else {
-      inductorClicked =
-          ImGui::Button("Inductor", ImVec2(buttonWidth, buttonHeight));
-    }
-    if (inductorClicked) {
-      wireMode = false;  // Disable wire mode when other component is selected
-      ImGui::OpenPopup("InductorPopup");
-    }
+    std::vector<ComponentButton> components = {
+        {"resistor", "Resistor", true, "ResistorPopup"},
+        {"inductor", "Inductor", true, "InductorPopup"},
+        {"capacitor", "Capacitor", true, "CapacitorPopup"},
+        {"wire", "W", false, ""},  // Wire uses text button only
+        {"voltage_source", "Voltage\nSource", true, "VoltagePopup"},
+        {"current_source", "Current\nSource", true, "CurrentPopup"},
+        {"ground", "GND", false, "GNDPopup"}};
 
-    ImGui::SameLine();
-    // Capacitor
-    bool capacitorClicked = false;
-    if (componentTextures.find("capacitor") != componentTextures.end()) {
-      ImGui::PushID("capacitor");
-      capacitorClicked =
-          ImGui::ImageButton(componentTextures["capacitor"],
-                             sf::Vector2f(buttonWidth - 10, buttonHeight - 8));
-      ImGui::PopID();
-    } else {
-      capacitorClicked =
-          ImGui::Button("Capacitor", ImVec2(buttonWidth, buttonHeight));
-    }
-    if (capacitorClicked) {
-      wireMode = false;  // Disable wire mode when other component is selected
-      ImGui::OpenPopup("CapacitorPopup");
-    }
+    for (size_t i = 0; i < components.size(); ++i) {
+      const auto& c = components[i];
+      bool clicked = false;
 
-    ImGui::SameLine();
-    // Wire - use text button instead of image
-    bool wireClicked = ImGui::Button("W", ImVec2(buttonWidth, buttonHeight));
-    if (wireClicked) {
-      wireMode = true;
-      isDrawingWire = false;
-    }
+      if (c.useImage &&
+          componentTextures.find(c.name) != componentTextures.end()) {
+        ImGui::PushID(c.name.c_str());
+        clicked = ImGui::ImageButton(
+            componentTextures[c.name],
+            sf::Vector2f(buttonWidth - 10, buttonHeight - 8));
+        ImGui::PopID();
+      } else {
+        clicked =
+            ImGui::Button(c.label.c_str(), ImVec2(buttonWidth, buttonHeight));
+      }
 
-    ImGui::SameLine();
-    // Voltage Source
-    bool voltageClicked = false;
-    if (componentTextures.find("voltage_source") != componentTextures.end()) {
-      ImGui::PushID("voltage_source");
-      voltageClicked =
-          ImGui::ImageButton(componentTextures["voltage_source"],
-                             sf::Vector2f(buttonWidth - 10, buttonHeight - 8));
-      ImGui::PopID();
-    } else {
-      voltageClicked =
-          ImGui::Button("Voltage\nSource", ImVec2(buttonWidth, buttonHeight));
-    }
-    if (voltageClicked) {
-      wireMode = false;  // Disable wire mode when other component is selected
-      ImGui::OpenPopup("VoltagePopup");
-    }
+      if (clicked) {
+        if (c.name == "wire") {
+          wireMode = true;
+          isDrawingWire = false;
+        } else {
+          wireMode = false;
+          if (!c.popupName.empty()) ImGui::OpenPopup(c.popupName.c_str());
+        }
+      }
 
-    ImGui::SameLine();
-    // Current Source
-    bool currentClicked = false;
-    if (componentTextures.find("current_source") != componentTextures.end()) {
-      ImGui::PushID("current_source");
-      currentClicked =
-          ImGui::ImageButton(componentTextures["current_source"],
-                             sf::Vector2f(buttonWidth - 10, buttonHeight - 8));
-      ImGui::PopID();
-    } else {
-      currentClicked =
-          ImGui::Button("Current\nSource", ImVec2(buttonWidth, buttonHeight));
-    }
-    if (currentClicked) {
-      wireMode = false;  // Disable wire mode when other component is selected
-      ImGui::OpenPopup("CurrentPopup");
-    }
-
-    ImGui::SameLine();
-    // Ground
-    bool groundClicked = false;
-    // Ground - use text button instead of image
-    groundClicked = ImGui::Button("GND", ImVec2(buttonWidth, buttonHeight));
-    if (groundClicked) {
-      wireMode = false;  // Disable wire mode when other component is selected
-      ImGui::OpenPopup("GNDPopup");
+      if (i < components.size() - 1) ImGui::SameLine();
     }
 
     // Component creation popups
@@ -531,8 +462,8 @@ class App {
       ImGui::InputFloat("Value (ohm)", &value);
 
       if (ImGui::Button("Add")) {
-        // Add to circuit logic
-        circuit.addResistor(name, value, nodeA, nodeB);
+        // Circuit will be built when connections are made
+        printf("Created visual resistor %s with value %.6f\n", name, value);
 
         // Add visual component to A4 canvas center
         ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
@@ -571,8 +502,8 @@ class App {
       ImGui::InputFloat("Value (H)", &value);
 
       if (ImGui::Button("Add")) {
-        // Add to circuit logic
-        circuit.addInductor(name, value, nodeA, nodeB);
+        // Circuit will be built when connections are made
+        printf("Created visual inductor %s with value %.6f\n", name, value);
 
         // Add visual component to A4 canvas center, snapped to grid
         ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
@@ -612,8 +543,8 @@ class App {
       ImGui::InputFloat("Value (F)", &value);
 
       if (ImGui::Button("Add")) {
-        // Add to circuit logic
-        circuit.addCapacitor(name, value, nodeA, nodeB);
+        // Circuit will be built when connections are made
+        printf("Created visual capacitor %s with value %.6f\n", name, value);
 
         // Add visual component to canvas, snapped to grid
         ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
@@ -626,7 +557,7 @@ class App {
         capacitor.value = value;
         capacitor.nodeA = nodeA;
         capacitor.nodeB = nodeB;
-        capacitor.color = IM_COL32(255, 140, 0, 255);
+        capacitor.color = IM_COL32(0, 0, 0, 255);
         capacitor.size =
             ImVec2(90, 50);  // 90x50 size - nodes align with 30px grid
         capacitor.labelOffset =
@@ -652,8 +583,9 @@ class App {
       ImGui::InputFloat("Value (V)", &value);
 
       if (ImGui::Button("Add")) {
-        // Add to circuit logic
-        circuit.addVoltageSource(name, value, nodeA, nodeB);
+        // Circuit will be built when connections are made
+        printf("Created visual voltage source %s with value %.6f\n", name,
+               value);
 
         // Add visual component to canvas, snapped to grid
         ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
@@ -693,8 +625,9 @@ class App {
       ImGui::InputFloat("Value (A)", &value);
 
       if (ImGui::Button("Add")) {
-        // Add to circuit logic
-        circuit.addCurrentSource(name, value, nodeA, nodeB);
+        // Circuit will be built when connections are made
+        printf("Created visual current source %s with value %.6f\n", name,
+               value);
 
         // Add visual component to canvas, snapped to grid
         ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
@@ -1104,8 +1037,7 @@ class App {
         ImVec2(windowSize.x - 200, ImGui::GetFrameHeight() + 50));
     ImGui::SetNextWindowSize(
         ImVec2(200, windowSize.y - ImGui::GetFrameHeight() - 50));
-    ImGui::Begin("Measurements", nullptr,
-                 ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
+    ImGui::Begin("Measurements", nullptr, ImGuiWindowFlags_NoMove);
 
     if (measureRMS || measureMean || measureMax || measureMin) {
       int num_nodes = circuit.getNodeCount();
@@ -1163,36 +1095,6 @@ class App {
           }
         }
       }
-
-      // Display active node networks
-      if (!nodeConnections.empty()) {
-        ImGui::Separator();
-        ImGui::Text("Active Networks:");
-
-        for (const auto& connection : nodeConnections) {
-          if (!connection.connectedNodes.empty()) {
-            ImGui::Text("Node %d: %zu components", connection.nodeNumber,
-                        connection.connectedNodes.size());
-
-            // Show connected components in this network
-            for (const auto& [compIdx, nodeIdx] : connection.connectedNodes) {
-              if (compIdx < visualComponents.size()) {
-                ImGui::Text("  - %s node %s",
-                            visualComponents[compIdx].name.c_str(),
-                            (nodeIdx == 0) ? "A" : "B");
-              }
-            }
-          }
-        }
-      }
-
-      // Show total statistics
-      ImGui::Separator();
-      ImGui::Text("Statistics:");
-      ImGui::Text("Total Components: %zu", visualComponents.size());
-      ImGui::Text("Active Networks: %zu", nodeConnections.size());
-      ImGui::Text("Next Node Number: %d", nextNodeNumber);
-
     } else {
       ImGui::Text("No components to display");
     }
@@ -1202,7 +1104,6 @@ class App {
     ImGui::Text("Circuit Netlist");
 
     const auto& components = circuit.getComponents();
-    ImGui::Text("Debug: Circuit components count: %zu", components.size());
 
     if (!components.empty()) {
       for (const auto& comp : components) {
@@ -1216,8 +1117,9 @@ class App {
             nodeStr += std::to_string(nodes[i]);
           }
 
-          // Display component with its nodes and value
-          ImGui::Text("%s: [%s] %.4f", comp->getName().c_str(), nodeStr.c_str(),
+          // Display component with its nodes and value in proper format
+          ImGui::Text("%s %d %d %.4g", comp->getName().c_str(),
+                      comp->getNodes()[0], comp->getNodes()[1],
                       comp->getValue());
         }
       }
@@ -1455,7 +1357,7 @@ class App {
       // Convert screen coordinates to canvas-relative coordinates
       ImVec2 canvasRelativePos =
           ImVec2(mousePos.x - canvasPos.x, mousePos.y - canvasPos.y);
-      handleComponentSelection(canvasRelativePos, drawList);
+      handleComponentSelection(canvasRelativePos, drawList, canvasPos);
     }
 
     // Handle dragging of selected components (only if not dragging label)
@@ -1612,7 +1514,8 @@ class App {
    * and drag-selection rectangle. Selected components remain grouped until
    * mouse click on empty space or ESC key is pressed.
    */
-  void handleComponentSelection(ImVec2 mousePos, ImDrawList* drawList) {
+  void handleComponentSelection(ImVec2 mousePos, ImDrawList* drawList,
+                                ImVec2 canvasPos) {
     // Handle ESC key to clear selection
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
       clearAllSelections();
@@ -1705,18 +1608,28 @@ class App {
     if (isSelecting && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
       selectionEnd = mousePos;
 
-      // Draw selection rectangle
-      ImVec2 rectMin = ImVec2(std::min(selectionStart.x, selectionEnd.x),
-                              std::min(selectionStart.y, selectionEnd.y));
-      ImVec2 rectMax = ImVec2(std::max(selectionStart.x, selectionEnd.x),
-                              std::max(selectionStart.y, selectionEnd.y));
+      // Convert canvas-relative coordinates to screen coordinates for drawing
+      ImVec2 screenStart = ImVec2(selectionStart.x + canvasPos.x,
+                                  selectionStart.y + canvasPos.y);
+      ImVec2 screenEnd =
+          ImVec2(selectionEnd.x + canvasPos.x, selectionEnd.y + canvasPos.y);
+
+      // Draw selection rectangle in screen coordinates
+      ImVec2 rectMin = ImVec2(std::min(screenStart.x, screenEnd.x),
+                              std::min(screenStart.y, screenEnd.y));
+      ImVec2 rectMax = ImVec2(std::max(screenStart.x, screenEnd.x),
+                              std::max(screenStart.y, screenEnd.y));
 
       drawList->AddRect(rectMin, rectMax, IM_COL32(66, 135, 245, 255), 0.0f, 0,
                         2.0f);
       drawList->AddRectFilled(rectMin, rectMax, IM_COL32(66, 135, 245, 60));
 
-      // Update selection based on rectangle
-      updateRectangleSelection(rectMin, rectMax);
+      // Update selection based on rectangle (use canvas-relative coordinates)
+      ImVec2 canvasRectMin = ImVec2(std::min(selectionStart.x, selectionEnd.x),
+                                    std::min(selectionStart.y, selectionEnd.y));
+      ImVec2 canvasRectMax = ImVec2(std::max(selectionStart.x, selectionEnd.x),
+                                    std::max(selectionStart.y, selectionEnd.y));
+      updateRectangleSelection(canvasRectMin, canvasRectMax);
     }
 
     // Finish drag selection - keep components selected
@@ -2197,6 +2110,9 @@ class App {
       printf("Initialized component %s with default nodes 0,0\n",
              comp.name.c_str());
     }
+
+    // Rebuild circuit to include the new component
+    updateCircuitComponentNodes();
   }
 
   /**
@@ -2358,23 +2274,50 @@ class App {
    * connections. Called when wire connections change node assignments.
    */
   void updateCircuitComponentNodes() {
-    const auto& circuitComponents = circuit.getComponents();
+    // Clear the existing circuit and rebuild with current values and
+    // connections
+    circuit = Circuit();
 
-    // Update each circuit component's nodes based on visual component nodes
-    for (int i = 0; i < visualComponents.size() && i < circuitComponents.size();
-         i++) {
-      if (circuitComponents[i]) {
-        const auto& visualComp = visualComponents[i];
-        int nodeA = getNodeNumber(i, 0);
-        int nodeB = getNodeNumber(i, 1);
+    // Rebuild circuit with current visual component values and node assignments
+    for (int i = 0; i < visualComponents.size(); i++) {
+      const auto& visualComp = visualComponents[i];
+      int nodeA = getNodeNumber(i, 0);
+      int nodeB = getNodeNumber(i, 1);
 
-        // Update the circuit component's nodes
-        circuitComponents[i]->setNodes({nodeA, nodeB});
+      printf("DEBUG: Visual component %s (type: %s) has value %.6f\n",
+             visualComp.name.c_str(), visualComp.type.c_str(),
+             visualComp.value);
 
-        printf("Updated circuit component %s: nodes %d,%d\n",
-               visualComp.name.c_str(), nodeA, nodeB);
+      // Add component to circuit with current nodes and values
+      if (visualComp.type == "resistor") {
+        circuit.addResistor(visualComp.name, visualComp.value, nodeA, nodeB);
+        printf("Rebuilt resistor %s: nodes [%d,%d] value %.6f\n",
+               visualComp.name.c_str(), nodeA, nodeB, visualComp.value);
+      } else if (visualComp.type == "inductor") {
+        circuit.addInductor(visualComp.name, visualComp.value, nodeA, nodeB);
+        printf("Rebuilt inductor %s: nodes [%d,%d] value %.6f\n",
+               visualComp.name.c_str(), nodeA, nodeB, visualComp.value);
+      } else if (visualComp.type == "capacitor") {
+        circuit.addCapacitor(visualComp.name, visualComp.value, nodeA, nodeB);
+        printf("Rebuilt capacitor %s: nodes [%d,%d] value %.6f\n",
+               visualComp.name.c_str(), nodeA, nodeB, visualComp.value);
+      } else if (visualComp.type == "voltage_source") {
+        circuit.addVoltageSource(visualComp.name, visualComp.value, nodeA,
+                                 nodeB);
+        printf("Rebuilt voltage source %s: nodes [%d,%d] value %.6f\n",
+               visualComp.name.c_str(), nodeA, nodeB, visualComp.value);
+      } else if (visualComp.type == "current_source") {
+        circuit.addCurrentSource(visualComp.name, visualComp.value, nodeA,
+                                 nodeB);
+        printf("Rebuilt current source %s: nodes [%d,%d] value %.6f\n",
+               visualComp.name.c_str(), nodeA, nodeB, visualComp.value);
       }
+      // Note: Ground components are not added to circuit as they're just
+      // reference points
     }
+
+    printf("Circuit rebuilt with %zu components\n",
+           circuit.getComponents().size());
   }
 
   /**

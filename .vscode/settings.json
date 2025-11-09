@@ -2,5 +2,9 @@
   "C_Cpp.errorSquiggles": "disabled",
   "files.associations": {
     "string": "cpp"
-  }
+  },
+  "cSpell.words": [
+    "Eigen",
+    "SFML"
+  ]
 }
