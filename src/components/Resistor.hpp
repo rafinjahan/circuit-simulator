@@ -12,5 +12,5 @@ class Resistor : public Component {
                double omega) const override;
 
  private:
-  double _resistance;
+  // Value is stored in base class _value
 };

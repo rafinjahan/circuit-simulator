@@ -364,7 +364,28 @@ class App {
     }
 
     ImGui::SameLine();
+    if (ImGui::Button("Load Test", ImVec2(buttonWidth, buttonHeight))) {
+      // Load a simple test circuit for quick testing
+      const std::string testNetlist = R"(
+* Simple Test Circuit - Voltage Divider
+V1 1 0 10
+R1 1 2 1000
+R2 2 0 2000
+)";
+      circuit.parseNetlist(testNetlist);
+      printf("Test circuit loaded: V1=10V, R1=1kΩ, R2=2kΩ\n");
+    }
+
+    ImGui::SameLine();
     if (ImGui::Button("Run", ImVec2(buttonWidth, buttonHeight))) {
+      // Check if circuit has components before running
+      if (circuit.getComponents().empty()) {
+        printf(
+            "ERROR: No components in circuit! Use 'Load Test' or add "
+            "components via GUI.\n");
+        return;
+      }
+
       solution_ = MNASolver::solveDC(circuit);
       //==================
       // Step 3: Interpret and print the results
