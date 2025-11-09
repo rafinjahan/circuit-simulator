@@ -123,7 +123,7 @@ class App {
   static constexpr float A4_HEIGHT = 1123.0f;  // A4 Landscape height (8.27")
 
   static const int gridSpacing =
-      30;  // Fixed spacing for component node alignment (pixels)
+      15;  // Fixed spacing for component node alignment (pixels)
   bool gridInitialized = false;
   std::vector<sf::RectangleShape> vLines;
   std::vector<sf::RectangleShape> hLines;
@@ -300,7 +300,7 @@ class App {
    */
   void renderSimpleToolbar() {
     ImGui::SetNextWindowPos(ImVec2(0, ImGui::GetFrameHeight()));
-    ImGui::SetNextWindowSize(ImVec2(windowSize.x, 50));
+    ImGui::SetNextWindowSize(ImVec2(windowSize.x, 80));
     ImGui::Begin("Toolbar", nullptr,
                  ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
                      ImGuiWindowFlags_NoTitleBar);
@@ -311,7 +311,7 @@ class App {
 
     // Add spacing between buttons and remove button rounding
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 0.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);  // No button radius
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.5f);  // No button radius
 
     // Light blue color for all toolbar buttons
     ImGui::PushStyleColor(ImGuiCol_Button,
@@ -334,12 +334,6 @@ class App {
       ImGui::MenuItem("Max", nullptr, &measureMax);
       ImGui::MenuItem("Min", nullptr, &measureMin);
       ImGui::MenuItem("Show Graph", nullptr, &showGraph);
-
-      ImGui::Separator();
-
-      ImGui::Text("A3 Landscape: 1587x1123px, Fixed 30px grid");
-      ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f),
-                         "Fine grid for precise component alignment");
 
       ImGui::EndPopup();
     }
@@ -728,31 +722,6 @@ class App {
       ImGui::EndPopup();
     }
   }
-
-  /**
-   * Component bar removed to give more space to canvas.
-   * Previous function rendered the left sidebar showing components.
-   */
-  /*
-  void renderComponentBar() {
-    ImGui::SetNextWindowPos(ImVec2(0, ImGui::GetFrameHeight() + 50));
-    ImGui::SetNextWindowSize(
-        ImVec2(150, windowSize.y - ImGui::GetFrameHeight() - 50));
-    ImGui::Begin("Components", nullptr,
-                 ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
-
-    if (!circuit.getComponents().empty()) {
-      for (const auto& comp : circuit.getComponents()) {
-        ImGui::Text("%s %d %d %.2f", comp->getName().c_str(),
-                    comp->getNodes()[0], comp->getNodes()[1], comp->getValue());
-      }
-    } else {
-      ImGui::Text("No components added");
-    }
-
-    ImGui::End();
-  }
-  */
 
   /**
    * Renders the main canvas area as a fixed A4-sized sheet with scrolling.
@@ -1439,6 +1408,7 @@ class App {
       selectedComponents.clear();
     }
 
+    // Select components that intersect with selection rectangle
     for (int i = 0; i < visualComponents.size(); i++) {
       const VisualComponent& comp = visualComponents[i];
       ImVec2 compMin = ImVec2(comp.position.x - comp.size.x / 2,
@@ -1529,8 +1499,8 @@ class App {
   }
 
   /**
-   * Draws a bounding box around all selected components to show they are
-   * grouped.
+   * Draws a bounding box around all selected components and wires to show they
+   * are grouped.
    */
   void drawGroupBoundingBox(ImDrawList* drawList) {
     if (selectedComponents.empty()) return;
