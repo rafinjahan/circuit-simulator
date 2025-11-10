@@ -18,6 +18,7 @@ Eigen::VectorXd MNASolver::solveDC(Circuit& circuit) {
   // --- Step 2: Initialize matrices to zero ---
   Eigen::MatrixXd A = Eigen::MatrixXd::Zero(matrix_size, matrix_size);
   Eigen::VectorXd z = Eigen::VectorXd::Zero(matrix_size);
+  std::cout << "Initialized matrices A and z." << std::endl;
 
   // --- Step 3: Assign indices to voltage sources and inductors ---
   // These components add new rows/columns to the MNA matrix, so we must
@@ -42,7 +43,10 @@ Eigen::VectorXd MNASolver::solveDC(Circuit& circuit) {
 
   // --- Step 5: Solve the linear system A*x = z ---
   std::cout << "Solving system..." << std::endl;
+  std::cout << "Matrix A:\n" << A << std::endl;
+  std::cout << "Matrix z:\n" << z << std::endl;
   Eigen::VectorXd x = A.colPivHouseholderQr().solve(z);
+  std::cout << "Matrix x:\n" << x << std::endl;
 
   return x;
 }

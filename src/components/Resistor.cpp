@@ -1,5 +1,7 @@
 #include "Resistor.hpp"
 
+#include <iostream>
+
 void Resistor::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const {
   const int n1 = _nodes[0];
   const int n2 = _nodes[1];
