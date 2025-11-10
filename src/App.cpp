@@ -367,11 +367,11 @@ class App {
     if (ImGui::Button("Load Test", ImVec2(buttonWidth, buttonHeight))) {
       // Load a simple test circuit for quick testing
       const std::string testNetlist = R"(
-* Simple Test Circuit - Voltage Divider
-V1 1 0 10
-R1 1 2 1000
-R2 2 0 2000
-)";
+      * Simple Test Circuit - Voltage Divider
+      V1 1 0 10
+      R1 1 2 1000
+      R2 2 0 2000
+      )";
       circuit.parseNetlist(testNetlist);
       printf("Test circuit loaded: V1=10V, R1=1kΩ, R2=2kΩ\n");
     }
@@ -387,34 +387,6 @@ R2 2 0 2000
       }
 
       solution_ = MNASolver::solveDC(circuit);
-      //==================
-      // Step 3: Interpret and print the results
-      printf("Solution vector size: %zu\n", solution_.size());
-
-      // The solution vector 'x' contains node voltages first, then currents.
-      const int num_nodes = circuit.getNodeCount();
-
-      // Print node voltages
-      for (int i = 0; i < num_nodes; ++i) {
-        printf("Voltage at Node %d: %.2f V\n", (i + 1), solution_(i));
-      }
-
-      // Print currents through voltage sources and inductors
-      std::vector<std::string> current_names;
-      for (const auto& comp : circuit.getComponents()) {
-        if (dynamic_cast<VoltageSource*>(comp.get()) ||
-            dynamic_cast<Inductor*>(comp.get())) {
-          current_names.push_back(comp->getName());
-        }
-      }
-
-      int current_idx_offset = num_nodes;
-      for (size_t i = 0; i < current_names.size(); ++i) {
-        printf("Current through %s: %.4f A\n", current_names[i].c_str(),
-               solution_(current_idx_offset + i));
-      }
-
-      //==================
     }
 
     ImGui::SameLine();
@@ -1088,64 +1060,34 @@ R2 2 0 2000
         ImVec2(200, windowSize.y - ImGui::GetFrameHeight() - 50));
     ImGui::Begin("Measurements", nullptr, ImGuiWindowFlags_NoMove);
 
-    if (measureRMS || measureMean || measureMax || measureMin) {
-      int num_nodes = circuit.getNodeCount();
-      if (solution_.size() >= num_nodes) {
-        for (int i = 0; i < num_nodes; ++i) {
-          ImGui::Text("Node %d Voltage: %.4f V", (i + 1), solution_(i));
-        }
-        std::vector<std::string> current_names;
-        for (const auto& comp : circuit.getComponents()) {
-          if (dynamic_cast<VoltageSource*>(comp.get()) ||
-              dynamic_cast<Inductor*>(comp.get())) {
-            current_names.push_back(comp->getName());
-          }
-        }
-        int current_idx_offset = num_nodes;
-        for (size_t i = 0; i < current_names.size(); ++i) {
-          if (current_idx_offset + (int)i < solution_.size()) {
-            ImGui::Text("%s Current: %.4f A", current_names[i].c_str(),
-                        solution_(current_idx_offset + i));
-          }
-        }
-      } else {
-        ImGui::Text("No simulation data.");
+    int num_nodes = circuit.getNodeCount();
+    if (solution_.size() >= num_nodes) {
+      for (int i = 0; i < num_nodes; ++i) {
+        ImGui::Text("Node V%d: %.2f V", (i + 1), solution_(i));
       }
+      std::vector<std::string> current_names;
+      for (const auto& comp : circuit.getComponents()) {
+        if (dynamic_cast<VoltageSource*>(comp.get()) ||
+            dynamic_cast<Inductor*>(comp.get())) {
+          current_names.push_back(comp->getName());
+        }
+      }
+      int current_idx_offset = num_nodes;
+      for (size_t i = 0; i < current_names.size(); ++i) {
+        if (current_idx_offset + (int)i < solution_.size()) {
+          ImGui::Text("%s Current: %.4f A", current_names[i].c_str(),
+                      solution_(current_idx_offset + i));
+        }
+      }
+
     } else {
-      ImGui::Text("No measurements selected");
+      ImGui::Text("No simulation data.");
     }
 
+    // Graph Display Placeholder
+    ImGui::Separator();
     if (showGraph) {
       ImGui::Text("Graph display not implemented");
-    }
-
-    // Node Connection Display
-    ImGui::Separator();
-    ImGui::Text("Node Connections");
-    ImGui::Separator();
-
-    if (!visualComponents.empty()) {
-      // Display component node assignments
-      for (int i = 0; i < visualComponents.size(); i++) {
-        const auto& comp = visualComponents[i];
-        if (!comp.name.empty()) {
-          if (isGroundComponent(comp)) {
-            // Ground components have only one node (node 0)
-            ImGui::Text("%s: Node 0 (GND)", comp.name.c_str());
-          } else {
-            int nodeA = getNodeNumber(i, 0);
-            int nodeB = getNodeNumber(i, 1);
-
-            ImGui::Text("%s:", comp.name.c_str());
-            ImGui::SameLine();
-            ImGui::Text(" A:%d%s, B:%d%s", nodeA,
-                        getNodePolarity(comp, 0).c_str(), nodeB,
-                        getNodePolarity(comp, 1).c_str());
-          }
-        }
-      }
-    } else {
-      ImGui::Text("No components to display");
     }
 
     // Circuit Netlist Display
@@ -1174,7 +1116,6 @@ R2 2 0 2000
       }
 
       ImGui::Separator();
-      ImGui::Text("Total Circuit Components: %zu", components.size());
     } else {
       ImGui::Text("No circuit components built yet");
     }
@@ -2822,8 +2763,35 @@ R2 2 0 2000
       ImU32 pointColor = isWireSelected ? IM_COL32(255, 255, 0, 255)
                                         : IM_COL32(0, 0, 255, 255);
       float pointSize = isWireSelected ? 3.0f : 2.0f;
-      for (const ImVec2& point : actualPoints) {
+      for (size_t pointIndex = 0; pointIndex < actualPoints.size();
+           pointIndex++) {
+        const ImVec2& point = actualPoints[pointIndex];
         drawList->AddCircleFilled(point, pointSize, pointColor);
+
+        // Display node number next to connection points
+        int nodeNumber = -1;
+        if (pointIndex == 0) {
+          // Start point - get node number from start connection
+          if (wire.startComponentIndex >= 0) {
+            nodeNumber =
+                getNodeNumber(wire.startComponentIndex, wire.startNodeIndex);
+          }
+        } else if (pointIndex == actualPoints.size() - 1) {
+          // End point - get node number from end connection
+          if (wire.endComponentIndex >= 0) {
+            nodeNumber =
+                getNodeNumber(wire.endComponentIndex, wire.endNodeIndex);
+          }
+        }
+
+        // Draw node number if valid
+        if (nodeNumber >= 0) {
+          std::string nodeText =
+              (nodeNumber == 0) ? "GND" : std::to_string(nodeNumber);
+          ImVec2 textPos =
+              ImVec2(point.x + 8, point.y - 8);  // Offset from the dot
+          drawList->AddText(textPos, IM_COL32(0, 0, 0, 255), nodeText.c_str());
+        }
       }
     }
   }

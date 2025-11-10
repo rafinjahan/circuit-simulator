@@ -85,7 +85,7 @@ target_compile_definitions(ImGui-SFML PUBLIC
     IMGUI_USER_CONFIG="${IMGUI_SFML_DIR}/imconfig-SFML.h"
 )
 
-# --- Project Sources ---
+# --- Project Sources (Modular GUI) ---
 set(PROJECT_SOURCES
     src/main.cpp
     src/Circuit.cpp
@@ -95,6 +95,9 @@ set(PROJECT_SOURCES
     src/components/Inductor.cpp
     src/components/VoltageSource.cpp
     src/components/CurrentSource.cpp
+    src/simulatorGUI/Application.cpp
+    src/simulatorGUI/MenuBar.cpp
+    src/simulatorGUI/UITheme.cpp
 )
 
 # --- Executable Target ---
@@ -116,6 +119,9 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     sfml-window
     sfml-system
 )
+
+# Note: The main executable now includes all GUI functionality through main.cpp
+# which uses the modular simulatorGUI classes
 
 # --- GoogleTest Setup ---
 # Disable GoogleTest install to avoid polluting system
