@@ -4,11 +4,10 @@
 #include <optional>
 
 #include <SFML/Graphics/Color.hpp>
-#include <SFML/Graphics.hpp> 
 #include "Circuit.hpp"
 
-//class GUI_Component;
-//class GUI_Wire;
+class GUI_Component;
+class GUI_Wire;
 class Terminal;
 class CircuitData;
 
@@ -22,8 +21,8 @@ public:
     void handleMouseMove(const sf::Vector2f& pos);
     void handleMouseRelease(const sf::Vector2f& pos, sf::Mouse::Button button);
     
-    //void addComponent(GUI_Component* comp);
-    //void removeComponent(GUI_Component* comp);
+    void addComponent(GUI_Component* comp);
+    void removeComponent(GUI_Component* comp);
     void clearAll();
     
     void setGridVisible(bool visible);
@@ -42,22 +41,22 @@ public:
 private:
     void drawGrid(sf::RenderWindow& window) const;
     sf::Vector2f snapToGrid(const sf::Vector2f& pos);
-    //GUI_Component* findComponentAt(const sf::Vector2f& pos);
+    GUI_Component* findComponentAt(const sf::Vector2f& pos);
     Terminal* findTerminalAt(const sf::Vector2f& pos);
 
     float _gridSpacing { 20.f };
     sf::FloatRect _viewBounds;
 
-    //vector<GUI_Component*> _components;
-    //vector<GUI_Wire*> _wires;
-    //GUI_Component* _selectedComponent { nullptr };
+    vector<GUI_Component*> _components;
+    vector<GUI_Wire*> _wires;
+    GUI_Component* _selectedComponent { nullptr };
 
     float _zoomLevel { 1.f };
     sf::Vector2f _panOffset { 0.f , 0.f };
     bool _isPlanning { false };
     bool _isDragging { false };
     sf::Vector2f _dragStart { 0.f, 0.f };
-    //GUI_Wire* _tempWire { nullptr };
+    GUI_Wire* _tempWire { nullptr };
     sf::Font _font;
 
     bool _gridVisible { true };
