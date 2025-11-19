@@ -471,15 +471,40 @@ class App {
     }
 
     // Component creation popups
+
     if (ImGui::BeginPopup("ResistorPopup")) {
       ImGui::Text("Add Resistor");
-      static char name[32] = "R1";
+      static char name[32] = "";
       static int nodeA = 0, nodeB = 0;
       static float value = 1000.0f;
+      static int lastResistorCount = -1;
+
+      // Dynamically generate next resistor name if needed
+      int resistorCount = 0;
+      for (const auto& comp : visualComponents) {
+        if (comp.type == "resistor") {
+          // comp.name.c_str() + 1 moves the pointer one character
+          // forward, skipping the first character ('R').
+          // So, if comp.name is "R2", comp.name.c_str() + 1 points to "2".
+          int num = atoi(comp.name.c_str() + 1);
+          if (num > resistorCount) resistorCount = num;
+        }
+      }
+      if (lastResistorCount != resistorCount) {
+        snprintf(name, sizeof(name), "R%d", resistorCount + 1);
+        lastResistorCount = resistorCount;
+      }
 
       ImGui::InputText("Name", name, 32);
-      // ImGui::InputInt("Node A", &nodeA);
-      // ImGui::InputInt("Node B", &nodeB);
+      // Force name to uppercase
+      for (int i = 0; name[i] != '\0'; ++i) {
+        name[i] = toupper(name[i]);
+      }
+      // Force name to uppercase
+      // For loop will go through each character in the name string
+      for (int i = 0; name[i] != '\0'; ++i) {
+        name[i] = toupper(name[i]);
+      }
       ImGui::InputFloat("Value (ohm)", &value);
 
       if (ImGui::Button("Add")) {
@@ -516,10 +541,28 @@ class App {
 
     if (ImGui::BeginPopup("InductorPopup")) {
       ImGui::Text("Add Inductor");
-      static char name[32] = "L1";
+      static char name[32] = "";
       static int nodeA = 0, nodeB = 0;
       static float value = 0.001f;
+      static int lastInductorCount = -1;
+
+      int inductorCount = 0;
+      for (const auto& comp : visualComponents) {
+        if (comp.type == "inductor") {
+          int num = atoi(comp.name.c_str() + 1);
+          if (num > inductorCount) inductorCount = num;
+        }
+      }
+      if (lastInductorCount != inductorCount) {
+        snprintf(name, sizeof(name), "L%d", inductorCount + 1);
+        lastInductorCount = inductorCount;
+      }
+
       ImGui::InputText("Name", name, 32);
+      // Force name to uppercase
+      for (int i = 0; name[i] != '\0'; ++i) {
+        name[i] = toupper(name[i]);
+      }
       ImGui::InputFloat("Value (H)", &value);
 
       if (ImGui::Button("Add")) {
@@ -555,12 +598,28 @@ class App {
 
     if (ImGui::BeginPopup("CapacitorPopup")) {
       ImGui::Text("Add Capacitor");
-      static char name[32] = "C1";
+      static char name[32] = "";
       static int nodeA = 0, nodeB = 0;
       static float value = 0.000001f;
+      static int lastCapacitorCount = -1;
+
+      int capacitorCount = 0;
+      for (const auto& comp : visualComponents) {
+        if (comp.type == "capacitor") {
+          int num = atoi(comp.name.c_str() + 1);
+          if (num > capacitorCount) capacitorCount = num;
+        }
+      }
+      if (lastCapacitorCount != capacitorCount) {
+        snprintf(name, sizeof(name), "C%d", capacitorCount + 1);
+        lastCapacitorCount = capacitorCount;
+      }
+
       ImGui::InputText("Name", name, 32);
-      ImGui::InputInt("Node A", &nodeA);
-      ImGui::InputInt("Node B", &nodeB);
+      // Force name to uppercase
+      for (int i = 0; name[i] != '\0'; ++i) {
+        name[i] = toupper(name[i]);
+      }
       ImGui::InputFloat("Value (F)", &value);
 
       if (ImGui::Button("Add")) {
@@ -597,10 +656,28 @@ class App {
 
     if (ImGui::BeginPopup("VoltagePopup")) {
       ImGui::Text("Add Voltage Source");
-      static char name[32] = "V1";
+      static char name[32] = "";
       static int nodeA = 0, nodeB = 0;
       static float value = 5.0f;
+      static int lastVoltageCount = -1;
+
+      int voltageCount = 0;
+      for (const auto& comp : visualComponents) {
+        if (comp.type == "voltage_source") {
+          int num = atoi(comp.name.c_str() + 1);
+          if (num > voltageCount) voltageCount = num;
+        }
+      }
+      if (lastVoltageCount != voltageCount) {
+        snprintf(name, sizeof(name), "V%d", voltageCount + 1);
+        lastVoltageCount = voltageCount;
+      }
+
       ImGui::InputText("Name", name, 32);
+      // Force name to uppercase
+      for (int i = 0; name[i] != '\0'; ++i) {
+        name[i] = toupper(name[i]);
+      }
       ImGui::InputFloat("Value (V)", &value);
 
       if (ImGui::Button("Add")) {
@@ -639,9 +716,23 @@ class App {
 
     if (ImGui::BeginPopup("CurrentPopup")) {
       ImGui::Text("Add Current Source");
-      static char name[32] = "I1";
+      static char name[32] = "";
       static int nodeA = 0, nodeB = 0;
       static float value = 0.001f;
+      static int lastCurrentCount = -1;
+
+      int currentCount = 0;
+      for (const auto& comp : visualComponents) {
+        if (comp.type == "current_source") {
+          int num = atoi(comp.name.c_str() + 1);
+          if (num > currentCount) currentCount = num;
+        }
+      }
+      if (lastCurrentCount != currentCount) {
+        snprintf(name, sizeof(name), "I%d", currentCount + 1);
+        lastCurrentCount = currentCount;
+      }
+
       ImGui::InputText("Name", name, 32);
       ImGui::InputFloat("Value (A)", &value);
 
@@ -2218,15 +2309,28 @@ class App {
    */
   void connectComponentToWireNode(int componentIndex, int nodeIndex,
                                   int wireNodeNumber) {
-    if (wireNodeNumber <= 0) {
+    if (wireNodeNumber < 0) {
       printf("Cannot connect to wire node: invalid node number %d\n",
              wireNodeNumber);
       return;
     }
 
-    printf("Connecting component %s node %s to wire node %d\n",
+    int compNodeNumber = getNodeNumber(componentIndex, nodeIndex);
+    printf("Connecting component %s node %s (node %d) to wire node %d\n",
            visualComponents[componentIndex].name.c_str(),
-           (nodeIndex == 0) ? "A" : "B", wireNodeNumber);
+           (nodeIndex == 0) ? "A" : "B", compNodeNumber, wireNodeNumber);
+
+    // If either the component node or the wire node is GND, propagate GND to
+    // the whole network
+    if (compNodeNumber == 0 && wireNodeNumber > 0) {
+      // Component is GND, wire is not: convert wire's network to GND
+      convertNodeToGround(wireNodeNumber);
+      wireNodeNumber = 0;
+    } else if (wireNodeNumber == 0 && compNodeNumber > 0) {
+      // Wire is GND, component is not: convert component's network to GND
+      convertNodeToGround(compNodeNumber);
+      compNodeNumber = 0;
+    }
 
     // Update the component node mapping
     componentNodeToNumber[{componentIndex, nodeIndex}] = wireNodeNumber;

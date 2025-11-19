@@ -95,9 +95,6 @@ set(PROJECT_SOURCES
     src/components/Inductor.cpp
     src/components/VoltageSource.cpp
     src/components/CurrentSource.cpp
-    src/simulatorGUI/Application.cpp
-    src/simulatorGUI/MenuBar.cpp
-    src/simulatorGUI/UITheme.cpp
 )
 
 # --- Executable Target ---
