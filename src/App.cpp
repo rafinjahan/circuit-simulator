@@ -1154,6 +1154,7 @@ class App {
     int num_nodes = circuit.getNodeCount();
     if (solution_.size() >= num_nodes) {
       for (int i = 0; i < num_nodes; ++i) {
+        if (solution_(i) == 0.0) continue;
         ImGui::Text("Node V%d: %.2f V", (i + 1), solution_(i));
       }
       std::vector<std::string> current_names;
