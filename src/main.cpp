@@ -1,9 +1,9 @@
 
 
-#include "simulatorGUI/Application.hpp"
+#include "App.cpp"
 
 int main() {
-  Application app;
+  App app;
   app.run();
   return 0;
 }
