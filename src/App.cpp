@@ -42,6 +42,7 @@ class App {
         measureMin(false),
         showGraph(false),
         wireMode(false),
+        nodeVoltagesFound(false),
         isDrawingWire(false) {
     window.create(sf::VideoMode(1280, 720), "Circuit Simulator");
     window.setFramerateLimit(60);
@@ -79,7 +80,7 @@ class App {
   sf::Clock deltaClock;
   bool isFullScreen;
   ImVec2 windowSize;
-
+  bool nodeVoltagesFound;
   bool measureRMS;
   bool measureMean;
   bool measureMax;
@@ -387,6 +388,25 @@ class App {
       }
 
       solution_ = MNASolver::solveDC(circuit);
+
+      // Display currents through resistors and other passive components
+      for (const auto& comp : circuit.getComponents()) {
+        std::string name = comp->getName();
+        if (!name.empty() && name[0] != 'V' && name[0] != 'I') {
+          int comNodeA = comp->getNodes()[0];
+          int comNodeB = comp->getNodes()[1];
+          double vA = 0.0, vB = 0.0;
+          if (comNodeA > 0 && comNodeA <= solution_.size())
+            vA = solution_(comNodeA - 1);
+          if (comNodeB > 0 && comNodeB <= solution_.size())
+            vB = solution_(comNodeB - 1);
+          double compCurrent = 0.0;
+          if (comp->getValue() != 0.0) {
+            compCurrent = (vA - vB) / comp->getValue();
+          }
+          ImGui::Text("%s_I_rms: %.4f A", name.c_str(), compCurrent);
+        }
+      }
     }
 
     ImGui::SameLine();
@@ -868,7 +888,7 @@ class App {
 
         // Find closest component node for snapping
         auto [componentIndex, nodeIndex] =
-            findClosestComponentNode(mousePos, canvasPos);
+            findClosestComponentNode(mousePos, canvasPos, 15.0f);
         ImVec2 cursorPos = mousePos;
 
         // Handle node snapping
@@ -1086,8 +1106,12 @@ class App {
                    currentWire.startComponentIndex);
           }
 
-          // Reset wire drawing state
+          // Reset wire drawing state robustly
           currentWire.points.clear();
+          currentWire.startComponentIndex = -1;
+          currentWire.startNodeIndex = -1;
+          currentWire.endComponentIndex = -1;
+          currentWire.endNodeIndex = -1;
           isDrawingWire = false;
           wireMode = false;
         }
@@ -1155,8 +1179,10 @@ class App {
     if (solution_.size() >= num_nodes) {
       for (int i = 0; i < num_nodes; ++i) {
         if (solution_(i) == 0.0) continue;
-        ImGui::Text("Node V%d: %.2f V", (i + 1), solution_(i));
+        ImGui::Text("Node V_%d: %.2f V", (i + 1), solution_(i));
       }
+
+      // voltage source currents
       std::vector<std::string> current_names;
       for (const auto& comp : circuit.getComponents()) {
         if (dynamic_cast<VoltageSource*>(comp.get()) ||
@@ -1164,16 +1190,39 @@ class App {
           current_names.push_back(comp->getName());
         }
       }
+
       int current_idx_offset = num_nodes;
       for (size_t i = 0; i < current_names.size(); ++i) {
         if (current_idx_offset + (int)i < solution_.size()) {
-          ImGui::Text("%s Current: %.4f A", current_names[i].c_str(),
+          ImGui::Text("I_V%d: %.4f A", current_idx_offset + (int)i + 1,
                       solution_(current_idx_offset + i));
         }
       }
 
+      ImGui::Separator();
+
+      // Display currents through resistors and other passive components
+      for (const auto& comp : circuit.getComponents()) {
+        // Only print for non-voltage/current sources
+        std::string name = comp->getName();
+        if (!name.empty() && name[0] != 'V' && name[0] != 'I') {
+          int comNodeA = comp->getNodes()[0];
+          int comNodeB = comp->getNodes()[1];
+
+          double vA = (comNodeA > 0) ? solution_(comNodeA - 1) : 0.0;
+          double vB = (comNodeB > 0) ? solution_(comNodeB - 1) : 0.0;
+
+          double compCurrent = 0.0;
+          if (comp->getValue() != 0.0) {
+            compCurrent = (vA - vB) / comp->getValue();
+          }
+          ImGui::Text("%s_I_rms: %.4f A", name.c_str(), compCurrent);
+        }
+      }
     } else {
       ImGui::Text("No simulation data.");
+      ImGui::Separator();
+      ImGui::Text("No node voltages found.");
     }
 
     // Graph Display Placeholder
@@ -2152,14 +2201,7 @@ class App {
     for (int i = 0; i < visualComponents.size(); i++) {
       visualComponents[i].nodeA = getNodeNumber(i, 0);
       visualComponents[i].nodeB = getNodeNumber(i, 1);
-
-      // Ground components always have both nodes as 0
-      if (isGroundComponent(visualComponents[i])) {
-        visualComponents[i].nodeA = 0;
-        visualComponents[i].nodeB = 0;
-        componentNodeToNumber[{i, 0}] = 0;
-        componentNodeToNumber[{i, 1}] = 0;
-      }
+      // Do not force ground components to node 0 unless actually connected
     }
   }
 
@@ -2176,20 +2218,20 @@ class App {
     auto& comp = visualComponents[componentIndex];
 
     if (isGroundComponent(comp)) {
-      // Ground components have only one connection node (node 0)
-      comp.nodeA = 0;
-      comp.nodeB = 0;  // Both A and B point to the same ground node
-      componentNodeToNumber[{componentIndex, 0}] = 0;
-      componentNodeToNumber[{componentIndex, 1}] = 0;
-
-      printf("Initialized ground component %s with single node 0 (GND)\n",
-             comp.name.c_str());
-    } else {
-      // Regular components start unconnected (node 0 by default)
       comp.nodeA = 0;
       comp.nodeB = 0;
-
-      printf("Initialized component %s with default nodes 0,0\n",
+      componentNodeToNumber[{componentIndex, 0}] = 0;
+      componentNodeToNumber[{componentIndex, 1}] = 0;
+      printf(
+          "Initialized ground component %s with default node 0 (not "
+          "propagating GND yet)\n",
+          comp.name.c_str());
+    } else {
+      comp.nodeA = -1;
+      comp.nodeB = -1;
+      componentNodeToNumber[{componentIndex, 0}] = -1;
+      componentNodeToNumber[{componentIndex, 1}] = -1;
+      printf("Initialized component %s with default nodes -1,-1 (unassigned)\n",
              comp.name.c_str());
     }
 
@@ -2834,145 +2876,108 @@ class App {
           wire.startComponentIndex < visualComponents.size()) {
         auto [nodeA, nodeB] = getComponentNodePositions(
             visualComponents[wire.startComponentIndex]);
-        // Convert canvas-relative to screen coordinates
-        nodeA = ImVec2(canvasPos.x + nodeA.x, canvasPos.y + nodeA.y);
-        nodeB = ImVec2(canvasPos.x + nodeB.x, canvasPos.y + nodeB.y);
-        actualPoints[0] = (wire.startNodeIndex == 0) ? nodeA : nodeB;
-      }
 
-      // Update last point if connected to component
-      if (wire.endComponentIndex >= 0 &&
-          wire.endComponentIndex < visualComponents.size()) {
-        auto [nodeA, nodeB] =
-            getComponentNodePositions(visualComponents[wire.endComponentIndex]);
-        // Convert canvas-relative to screen coordinates
-        nodeA = ImVec2(canvasPos.x + nodeA.x, canvasPos.y + nodeA.y);
-        nodeB = ImVec2(canvasPos.x + nodeB.x, canvasPos.y + nodeB.y);
-        actualPoints.back() = (wire.endNodeIndex == 0) ? nodeA : nodeB;
-      }
+        // Draw all wire segments with selection highlighting
+        ImU32 wireColor = isWireSelected
+                              ? IM_COL32(255, 255, 0, 255)
+                              : wire.color;  // Yellow for selected wires
+        float wireThickness =
+            isWireSelected ? wire.thickness + 1.5f
+                           : wire.thickness;  // Thicker for selected wires
 
-      // Draw all wire segments with selection highlighting
-      ImU32 wireColor = isWireSelected
-                            ? IM_COL32(255, 255, 0, 255)
-                            : wire.color;  // Yellow for selected wires
-      float wireThickness = isWireSelected
-                                ? wire.thickness + 1.5f
-                                : wire.thickness;  // Thicker for selected wires
-
-      for (size_t i = 0; i < actualPoints.size() - 1; i++) {
-        drawList->AddLine(actualPoints[i], actualPoints[i + 1], wireColor,
-                          wireThickness);
-      }
-
-      // Draw connection points with selection highlighting
-      ImU32 pointColor = isWireSelected ? IM_COL32(255, 255, 0, 255)
-                                        : IM_COL32(0, 0, 255, 255);
-      float pointSize = isWireSelected ? 3.0f : 2.0f;
-      for (size_t pointIndex = 0; pointIndex < actualPoints.size();
-           pointIndex++) {
-        const ImVec2& point = actualPoints[pointIndex];
-        drawList->AddCircleFilled(point, pointSize, pointColor);
-
-        // Display node number next to connection points
-        int nodeNumber = -1;
-        if (pointIndex == 0) {
-          // Start point - get node number from start connection
-          if (wire.startComponentIndex >= 0) {
-            nodeNumber =
-                getNodeNumber(wire.startComponentIndex, wire.startNodeIndex);
-          }
-        } else if (pointIndex == actualPoints.size() - 1) {
-          // End point - get node number from end connection
-          if (wire.endComponentIndex >= 0) {
-            nodeNumber =
-                getNodeNumber(wire.endComponentIndex, wire.endNodeIndex);
-          }
+        for (size_t i = 0; i < actualPoints.size() - 1; i++) {
+          drawList->AddLine(actualPoints[i], actualPoints[i + 1], wireColor,
+                            wireThickness);
         }
 
-        // Draw node number if valid
-        if (nodeNumber >= 0) {
-          std::string nodeText =
-              (nodeNumber == 0) ? "GND" : std::to_string(nodeNumber);
-          ImVec2 textPos =
-              ImVec2(point.x + 8, point.y - 8);  // Offset from the dot
-          drawList->AddText(textPos, IM_COL32(0, 0, 0, 255), nodeText.c_str());
+        // Draw connection points with selection highlighting
+        ImU32 pointColor = isWireSelected ? IM_COL32(255, 255, 0, 255)
+                                          : IM_COL32(0, 0, 255, 255);
+        float pointSize = isWireSelected ? 3.0f : 2.0f;
+        for (size_t pointIndex = 0; pointIndex < actualPoints.size();
+             pointIndex++) {
+          const ImVec2& point = actualPoints[pointIndex];
+          drawList->AddCircleFilled(point, pointSize, pointColor);
+
+          // Display node number next to connection points
+          int nodeNumber = -1;
+          if (pointIndex == 0) {
+            // Start point - get node number from start connection
+            if (wire.startComponentIndex >= 0) {
+              nodeNumber =
+                  getNodeNumber(wire.startComponentIndex, wire.startNodeIndex);
+            }
+          } else if (pointIndex == actualPoints.size() - 1) {
+            // End point - get node number from end connection
+            if (wire.endComponentIndex >= 0) {
+              nodeNumber =
+                  getNodeNumber(wire.endComponentIndex, wire.endNodeIndex);
+            }
+          }
+
+          // Draw node number if valid
+          if (nodeNumber >= 0) {
+            std::string nodeText =
+                (nodeNumber == 0) ? "GND" : std::to_string(nodeNumber);
+            ImVec2 textPos =
+                ImVec2(point.x + 8, point.y - 8);  // Offset from the dot
+            drawList->AddText(textPos, IM_COL32(0, 0, 0, 255),
+                              nodeText.c_str());
+          }
         }
       }
     }
   }
 
-  /**
-   * Get the positions of both connection nodes for a component
-   * Nodes are positioned at the edges of the component's rectangular bounds
-   */
-  std::pair<ImVec2, ImVec2> getComponentNodePositions(
-      const VisualComponent& comp) {
-    ImVec2 nodeA, nodeB;
+  // ================= OUT-OF-CLASS FUNCTION DEFINITIONS =====================
 
-    // Calculate component rectangle bounds (same as drawing functions)
+  std::pair<ImVec2, ImVec2> getComponentNodePositions(
+      const App::VisualComponent& comp) {
+    ImVec2 nodeA, nodeB;
     ImVec2 min = ImVec2(comp.position.x - comp.size.x / 2,
                         comp.position.y - comp.size.y / 2);
     ImVec2 max = ImVec2(comp.position.x + comp.size.x / 2,
                         comp.position.y + comp.size.y / 2);
-
-    // Component-specific node positioning based on type and rotation
     if (comp.type == "ground") {
-      // Ground has only one connection point (nodeA) on top edge
-      nodeA = ImVec2(comp.position.x, min.y);  // Top edge center
-      nodeB = nodeA;  // Ground uses same position for both nodes
+      nodeA = ImVec2(comp.position.x, min.y);
+      nodeB = nodeA;
     } else {
-      // Most components have nodes at rectangle edges based on rotation
       switch ((int)comp.rotation % 360) {
-        case 0:  // Horizontal (original orientation) - nodes on left and right
-                 // edges
-          nodeA = ImVec2(min.x, comp.position.y);  // Left edge center
-          nodeB = ImVec2(max.x, comp.position.y);  // Right edge center
+        case 0:
+          nodeA = ImVec2(min.x, comp.position.y);
+          nodeB = ImVec2(max.x, comp.position.y);
           break;
-        case 90:  // Rotated 90 degrees clockwise - nodes on top and bottom
-                  // edges
-          nodeA = ImVec2(comp.position.x, min.y);  // Top edge center
-          nodeB = ImVec2(comp.position.x, max.y);  // Bottom edge center
+        case 90:
+          nodeA = ImVec2(comp.position.x, min.y);
+          nodeB = ImVec2(comp.position.x, max.y);
           break;
-        case 180:  // Horizontal flipped - nodes on right and left edges
-                   // (swapped)
-          nodeA = ImVec2(max.x, comp.position.y);  // Right edge center
-          nodeB = ImVec2(min.x, comp.position.y);  // Left edge center
+        case 180:
+          nodeA = ImVec2(max.x, comp.position.y);
+          nodeB = ImVec2(min.x, comp.position.y);
           break;
-        case 270:  // Rotated 270 degrees clockwise - nodes on bottom and top
-                   // edges (swapped)
-          nodeA = ImVec2(comp.position.x, max.y);  // Bottom edge center
-          nodeB = ImVec2(comp.position.x, min.y);  // Top edge center
+        case 270:
+          nodeA = ImVec2(comp.position.x, max.y);
+          nodeB = ImVec2(comp.position.x, min.y);
           break;
-        default:  // Fallback to 0 degrees for any unexpected values
-          nodeA = ImVec2(min.x, comp.position.y);  // Left edge center
-          nodeB = ImVec2(max.x, comp.position.y);  // Right edge center
+        default:
+          nodeA = ImVec2(min.x, comp.position.y);
+          nodeB = ImVec2(max.x, comp.position.y);
           break;
       }
     }
-
     return std::make_pair(nodeA, nodeB);
   }
 
-  /**
-   * Find the closest component node to the given position
-   * Returns component index and node index (0=nodeA, 1=nodeB), or -1 if none
-   * close enough
-   */
   std::pair<int, int> findClosestComponentNode(ImVec2 position,
                                                ImVec2 canvasOffset,
-                                               float snapRadius = 20.0f) {
+                                               float snapRadius) {
     int closestComponentIndex = -1;
     int closestNodeIndex = -1;
     float closestDistance = snapRadius;
-
     for (int i = 0; i < visualComponents.size(); i++) {
       auto [nodeA, nodeB] = getComponentNodePositions(visualComponents[i]);
-
-      // Convert canvas-relative positions to screen coordinates
       nodeA = ImVec2(canvasOffset.x + nodeA.x, canvasOffset.y + nodeA.y);
       nodeB = ImVec2(canvasOffset.x + nodeB.x, canvasOffset.y + nodeB.y);
-
-      // Check nodeA
       float distA = sqrtf((nodeA.x - position.x) * (nodeA.x - position.x) +
                           (nodeA.y - position.y) * (nodeA.y - position.y));
       if (distA < closestDistance) {
@@ -2980,8 +2985,6 @@ class App {
         closestComponentIndex = i;
         closestNodeIndex = 0;
       }
-
-      // Check nodeB (only if different from nodeA)
       if (visualComponents[i].type != "ground") {
         float distB = sqrtf((nodeB.x - position.x) * (nodeB.x - position.x) +
                             (nodeB.y - position.y) * (nodeB.y - position.y));
@@ -2995,4 +2998,6 @@ class App {
 
     return std::make_pair(closestComponentIndex, closestNodeIndex);
   }
+
+  // Add missing closing brace and semicolon for App class
 };
