@@ -1,7 +1,10 @@
+
 #include <SFML/Graphics.hpp>
 #include <cmath>
+#include <fstream>
 #include <map>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -170,6 +173,17 @@ class App {
   std::vector<int> selectedComponents;
   std::vector<int> selectedWires;
 
+  // File operations
+  std::string currentFilename = "";
+  char saveFilenameBuffer[256] = "circuit.cir";
+  char loadFilenameBuffer[256] = "circuit.cir";
+  char exportNetlistBuffer[256] = "circuit.net";
+  char importNetlistBuffer[256] = "circuit.net";
+  bool showSaveDialog = false;
+  bool showLoadDialog = false;
+  bool showExportNetlistDialog = false;
+  bool showImportNetlistDialog = false;
+
   // Node connection system for automatic circuit analysis
   struct NodeConnection {
     int nodeNumber;  // Unique node identifier
@@ -246,26 +260,59 @@ class App {
     if (ImGui::BeginMainMenuBar()) {
       if (ImGui::BeginMenu("File")) {
         if (ImGui::MenuItem("New")) {
-          // ...
+          // Clear current circuit
+          visualComponents.clear();
+          visualWires.clear();
+          selectedComponents.clear();
+          selectedWires.clear();
+          nodeConnections.clear();
+          componentNodeToNumber.clear();
+          nextNodeNumber = 1;
+          currentFilename = "";
+          printf("New circuit created\n");
         }
-        if (ImGui::MenuItem("Open")) {
-          // ...
+        if (ImGui::MenuItem("Open Circuit...")) {
+          showLoadDialog = true;
         }
-        if (ImGui::BeginMenu("Save")) {
+        if (ImGui::MenuItem("Save Circuit",
+                            currentFilename.empty() ? nullptr : "Ctrl+S")) {
+          if (!currentFilename.empty()) {
+            saveCircuitToFile(currentFilename);
+          } else {
+            showSaveDialog = true;
+          }
+        }
+        if (ImGui::MenuItem("Save Circuit As...")) {
+          showSaveDialog = true;
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem("Import Netlist...")) {
+          showImportNetlistDialog = true;
+        }
+        if (ImGui::MenuItem("Export Netlist...")) {
+          showExportNetlistDialog = true;
+        }
+        ImGui::Separator();
+        if (ImGui::BeginMenu("Export")) {
           if (ImGui::MenuItem("Canvas as PNG")) {
-            // ...
+            // TODO: Export canvas as PNG
+            printf("Export Canvas as PNG (not yet implemented)\n");
           }
           if (ImGui::MenuItem("Measurements as TXT")) {
-            // ...
+            // TODO: Export measurements
+            printf("Export Measurements as TXT (not yet implemented)\n");
           }
           if (ImGui::MenuItem("Graph as PNG")) {
-            // ...
+            // TODO: Export graph
+            printf("Export Graph as PNG (not yet implemented)\n");
           }
           if (ImGui::MenuItem("Simulation Results")) {
-            // ...
+            // TODO: Export simulation results
+            printf("Export Simulation Results (not yet implemented)\n");
           }
           ImGui::EndMenu();
         }
+        ImGui::Separator();
         if (ImGui::MenuItem("Close Window")) {
           window.close();
         }
@@ -389,7 +436,13 @@ class App {
 
       solution_ = MNASolver::solveDC(circuit);
 
-      // Display currents through resistors and other passive components
+      /**
+       * Display calculated currents for all passive components (resistors,
+       * inductors, capacitors) immediately after running the simulation. This
+       * provides instant feedback in the toolbar area. Skips voltage and
+       * current sources, computes current using Ohm's law, and shows the
+       * result.
+       */
       for (const auto& comp : circuit.getComponents()) {
         std::string name = comp->getName();
         if (!name.empty() && name[0] != 'V' && name[0] != 'I') {
@@ -1201,7 +1254,14 @@ class App {
 
       ImGui::Separator();
 
-      // Display currents through resistors and other passive components
+      /**
+       * Display calculated currents for all passive components (resistors,
+       * inductors, capacitors) in the results/measurements panel. This allows
+       * users to review the current through each passive component after
+       * simulation, regardless of when the simulation was last run. Skips
+       * voltage and current sources, computes current using Ohm's law, and
+       * shows the result.
+       */
       for (const auto& comp : circuit.getComponents()) {
         // Only print for non-voltage/current sources
         std::string name = comp->getName();
@@ -1284,6 +1344,196 @@ class App {
     // Component bar removed - canvas now uses full left space
     renderCanvas();        // Main canvas area with grid and components
     renderMeasurements();  // Right sidebar with simulation results
+
+    // Render file dialogs
+    renderSaveDialog();
+    renderLoadDialog();
+    renderExportNetlistDialog();
+    renderImportNetlistDialog();
+  }
+
+  /**
+   * Renders the Save Circuit dialog
+   */
+  void renderSaveDialog() {
+    if (showSaveDialog) {
+      ImGui::OpenPopup("Save Circuit");
+      showSaveDialog = false;
+    }
+
+    ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+
+    if (ImGui::BeginPopupModal("Save Circuit", NULL,
+                               ImGuiWindowFlags_AlwaysAutoResize)) {
+      ImGui::Text("Enter filename to save circuit:");
+      ImGui::Spacing();
+
+      ImGui::InputText("Filename", saveFilenameBuffer,
+                       sizeof(saveFilenameBuffer));
+
+      ImGui::Spacing();
+      ImGui::Separator();
+      ImGui::Spacing();
+
+      if (ImGui::Button("Save", ImVec2(120, 0))) {
+        std::string filename = std::string(saveFilenameBuffer);
+        // Add .cir extension if not present
+        if (filename.find(".cir") == std::string::npos) {
+          filename += ".cir";
+        }
+        saveCircuitToFile(filename);
+        currentFilename = filename;
+        ImGui::CloseCurrentPopup();
+      }
+
+      ImGui::SameLine();
+
+      if (ImGui::Button("Cancel", ImVec2(120, 0))) {
+        ImGui::CloseCurrentPopup();
+      }
+
+      ImGui::EndPopup();
+    }
+  }
+
+  /**
+   * Renders the Load Circuit dialog
+   */
+  void renderLoadDialog() {
+    if (showLoadDialog) {
+      ImGui::OpenPopup("Load Circuit");
+      showLoadDialog = false;
+    }
+
+    ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+
+    if (ImGui::BeginPopupModal("Load Circuit", NULL,
+                               ImGuiWindowFlags_AlwaysAutoResize)) {
+      ImGui::Text("Enter filename to load circuit:");
+      ImGui::Spacing();
+
+      ImGui::InputText("Filename", loadFilenameBuffer,
+                       sizeof(loadFilenameBuffer));
+
+      ImGui::Spacing();
+      ImGui::Separator();
+      ImGui::Spacing();
+
+      if (ImGui::Button("Load", ImVec2(120, 0))) {
+        std::string filename = std::string(loadFilenameBuffer);
+        // Add .cir extension if not present
+        if (filename.find(".cir") == std::string::npos) {
+          filename += ".cir";
+        }
+        loadCircuitFromFile(filename);
+        currentFilename = filename;
+        ImGui::CloseCurrentPopup();
+      }
+
+      ImGui::SameLine();
+
+      if (ImGui::Button("Cancel", ImVec2(120, 0))) {
+        ImGui::CloseCurrentPopup();
+      }
+
+      ImGui::EndPopup();
+    }
+  }
+
+  /**
+   * Renders the Export Netlist dialog
+   */
+  void renderExportNetlistDialog() {
+    if (showExportNetlistDialog) {
+      ImGui::OpenPopup("Export Netlist");
+      showExportNetlistDialog = false;
+    }
+
+    ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+
+    if (ImGui::BeginPopupModal("Export Netlist", NULL,
+                               ImGuiWindowFlags_AlwaysAutoResize)) {
+      ImGui::Text("Export circuit as SPICE netlist:");
+      ImGui::Spacing();
+
+      ImGui::InputText("Filename", exportNetlistBuffer,
+                       sizeof(exportNetlistBuffer));
+
+      ImGui::Spacing();
+      ImGui::Separator();
+      ImGui::Spacing();
+
+      if (ImGui::Button("Export", ImVec2(120, 0))) {
+        std::string filename = std::string(exportNetlistBuffer);
+        // Add .net extension if not present
+        if (filename.find(".net") == std::string::npos &&
+            filename.find(".sp") == std::string::npos &&
+            filename.find(".cir") == std::string::npos) {
+          filename += ".net";
+        }
+        exportNetlist(filename);
+        ImGui::CloseCurrentPopup();
+      }
+
+      ImGui::SameLine();
+
+      if (ImGui::Button("Cancel", ImVec2(120, 0))) {
+        ImGui::CloseCurrentPopup();
+      }
+
+      ImGui::EndPopup();
+    }
+  }
+
+  /**
+   * Renders the Import Netlist dialog
+   */
+  void renderImportNetlistDialog() {
+    if (showImportNetlistDialog) {
+      ImGui::OpenPopup("Import Netlist");
+      showImportNetlistDialog = false;
+    }
+
+    ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+
+    if (ImGui::BeginPopupModal("Import Netlist", NULL,
+                               ImGuiWindowFlags_AlwaysAutoResize)) {
+      ImGui::Text("Import SPICE netlist file:");
+      ImGui::Spacing();
+
+      ImGui::InputText("Filename", importNetlistBuffer,
+                       sizeof(importNetlistBuffer));
+
+      ImGui::Spacing();
+      ImGui::Text("Note: This will replace your current circuit!");
+      ImGui::Spacing();
+      ImGui::Separator();
+      ImGui::Spacing();
+
+      if (ImGui::Button("Import", ImVec2(120, 0))) {
+        std::string filename = std::string(importNetlistBuffer);
+        // Add .net extension if not present
+        if (filename.find(".net") == std::string::npos &&
+            filename.find(".sp") == std::string::npos &&
+            filename.find(".cir") == std::string::npos) {
+          filename += ".net";
+        }
+        importNetlist(filename);
+        ImGui::CloseCurrentPopup();
+      }
+
+      ImGui::SameLine();
+
+      if (ImGui::Button("Cancel", ImVec2(120, 0))) {
+        ImGui::CloseCurrentPopup();
+      }
+
+      ImGui::EndPopup();
+    }
   }
 
   /**
@@ -2666,6 +2916,330 @@ class App {
       currentPos = nextPos;
       drawing = !drawing;
     }
+  }
+
+  /**
+   * Saves the current circuit to a file in a custom text format.
+   * Saves components and wires with all their properties.
+   */
+  void saveCircuitToFile(const std::string& filename) {
+    std::ofstream file(filename);
+    if (!file.is_open()) {
+      printf("ERROR: Could not open file for saving: %s\n", filename.c_str());
+      return;
+    }
+
+    // Write file header
+    file << "# Circuit Simulator File\n";
+    file << "# Generated by Circuit Simulator v1.0\n\n";
+
+    // Save components
+    file << "[COMPONENTS]\n";
+    file << visualComponents.size() << "\n";
+    for (const auto& comp : visualComponents) {
+      file << comp.name << "|" << comp.type << "|" << comp.position.x << "|"
+           << comp.position.y << "|" << comp.size.x << "|" << comp.size.y << "|"
+           << comp.rotation << "|" << comp.value << "|" << comp.nodeA << "|"
+           << comp.nodeB << "|" << comp.labelOffset.x << "|"
+           << comp.labelOffset.y << "|" << (comp.hasCustomLabelPos ? 1 : 0)
+           << "\n";
+    }
+
+    // Save wires
+    file << "\n[WIRES]\n";
+    file << visualWires.size() << "\n";
+    for (const auto& wire : visualWires) {
+      file << wire.points.size() << "|" << wire.startComponentIndex << "|"
+           << wire.startNodeIndex << "|" << wire.endComponentIndex << "|"
+           << wire.endNodeIndex << "|" << wire.thickness << "\n";
+
+      // Save all points of the wire
+      for (const auto& point : wire.points) {
+        file << point.x << "," << point.y << " ";
+      }
+      file << "\n";
+    }
+
+    // Save node connections
+    file << "\n[NODE_CONNECTIONS]\n";
+    file << nextNodeNumber << "\n";
+
+    file.close();
+    printf("Circuit saved to: %s\n", filename.c_str());
+  }
+
+  /**
+   * Loads a circuit from a file.
+   * Clears current circuit and loads components and wires.
+   */
+  void loadCircuitFromFile(const std::string& filename) {
+    std::ifstream file(filename);
+    if (!file.is_open()) {
+      printf("ERROR: Could not open file for loading: %s\n", filename.c_str());
+      return;
+    }
+
+    // Clear current circuit
+    visualComponents.clear();
+    visualWires.clear();
+    selectedComponents.clear();
+    selectedWires.clear();
+    nodeConnections.clear();
+    componentNodeToNumber.clear();
+    nextNodeNumber = 1;
+
+    std::string line;
+
+    // Skip header lines
+    while (std::getline(file, line) &&
+           line.find("[COMPONENTS]") == std::string::npos) {
+    }
+
+    // Load components
+    int numComponents;
+    file >> numComponents;
+    file.ignore();  // Skip newline
+
+    for (int i = 0; i < numComponents; i++) {
+      std::getline(file, line);
+      std::istringstream iss(line);
+      std::string token;
+      std::vector<std::string> tokens;
+
+      while (std::getline(iss, token, '|')) {
+        tokens.push_back(token);
+      }
+
+      if (tokens.size() >= 13) {
+        VisualComponent comp(tokens[0], tokens[1], ImVec2(0, 0));
+        comp.name = tokens[0];
+        comp.type = tokens[1];
+        comp.position.x = std::stof(tokens[2]);
+        comp.position.y = std::stof(tokens[3]);
+        comp.size.x = std::stof(tokens[4]);
+        comp.size.y = std::stof(tokens[5]);
+        comp.rotation = std::stof(tokens[6]);
+        comp.value = std::stof(tokens[7]);
+        comp.nodeA = std::stoi(tokens[8]);
+        comp.nodeB = std::stoi(tokens[9]);
+        comp.labelOffset.x = std::stof(tokens[10]);
+        comp.labelOffset.y = std::stof(tokens[11]);
+        comp.hasCustomLabelPos = (std::stoi(tokens[12]) == 1);
+
+        visualComponents.push_back(comp);
+      }
+    }
+
+    // Skip to wires section
+    while (std::getline(file, line) &&
+           line.find("[WIRES]") == std::string::npos) {
+    }
+
+    // Load wires
+    int numWires;
+    file >> numWires;
+    file.ignore();  // Skip newline
+
+    for (int i = 0; i < numWires; i++) {
+      std::getline(file, line);
+      std::istringstream iss(line);
+      std::string token;
+      std::vector<std::string> tokens;
+
+      while (std::getline(iss, token, '|')) {
+        tokens.push_back(token);
+      }
+
+      if (tokens.size() >= 6) {
+        VisualWire wire;
+        int numPoints = std::stoi(tokens[0]);
+        wire.startComponentIndex = std::stoi(tokens[1]);
+        wire.startNodeIndex = std::stoi(tokens[2]);
+        wire.endComponentIndex = std::stoi(tokens[3]);
+        wire.endNodeIndex = std::stoi(tokens[4]);
+        wire.thickness = std::stof(tokens[5]);
+
+        // Load points
+        std::getline(file, line);
+        std::istringstream pointStream(line);
+        std::string pointStr;
+
+        while (pointStream >> pointStr) {
+          size_t commaPos = pointStr.find(',');
+          if (commaPos != std::string::npos) {
+            float x = std::stof(pointStr.substr(0, commaPos));
+            float y = std::stof(pointStr.substr(commaPos + 1));
+            wire.points.push_back(ImVec2(x, y));
+          }
+        }
+
+        visualWires.push_back(wire);
+      }
+    }
+
+    // Skip to node connections section
+    while (std::getline(file, line) &&
+           line.find("[NODE_CONNECTIONS]") == std::string::npos) {
+    }
+
+    // Load next node number
+    file >> nextNodeNumber;
+
+    file.close();
+
+    // Rebuild circuit with loaded components
+    updateCircuitComponentNodes();
+
+    printf("Circuit loaded from: %s\n", filename.c_str());
+    printf("Loaded %d components and %d wires\n", (int)visualComponents.size(),
+           (int)visualWires.size());
+  }
+
+  /**
+   * Exports circuit as a SPICE-style netlist file
+   */
+  void exportNetlist(const std::string& filename) {
+    std::ofstream file(filename);
+    if (!file.is_open()) {
+      printf("ERROR: Could not open file for netlist export: %s\n",
+             filename.c_str());
+      return;
+    }
+
+    // Write netlist header
+    file << "* SPICE Netlist\n";
+    file << "* Generated by Circuit Simulator\n";
+    file << "* " << visualComponents.size() << " components\n\n";
+
+    file << ".title Circuit Simulator Netlist\n\n";
+
+    // Export each component
+    for (const auto& comp : visualComponents) {
+      int nodeA = comp.nodeA;
+      int nodeB = comp.nodeB;
+
+      // Skip components with unassigned nodes
+      if (nodeA == -1 || nodeB == -1) {
+        file << "* Skipped " << comp.name << " (unconnected)\n";
+        continue;
+      }
+
+      if (comp.type == "resistor") {
+        file << "R" << comp.name << " " << nodeA << " " << nodeB << " "
+             << comp.value << "\n";
+      } else if (comp.type == "capacitor") {
+        file << "C" << comp.name << " " << nodeA << " " << nodeB << " "
+             << comp.value << "\n";
+      } else if (comp.type == "inductor") {
+        file << "L" << comp.name << " " << nodeA << " " << nodeB << " "
+             << comp.value << "\n";
+      } else if (comp.type == "voltage_source") {
+        file << "V" << comp.name << " " << nodeA << " " << nodeB << " DC "
+             << comp.value << "\n";
+      } else if (comp.type == "current_source") {
+        file << "I" << comp.name << " " << nodeA << " " << nodeB << " DC "
+             << comp.value << "\n";
+      }
+    }
+
+    file << "\n.end\n";
+    file.close();
+
+    printf("Netlist exported to: %s\n", filename.c_str());
+  }
+
+  /**
+   * Imports a SPICE-style netlist and creates visual components
+   */
+  void importNetlist(const std::string& filename) {
+    std::ifstream file(filename);
+    if (!file.is_open()) {
+      printf("ERROR: Could not open netlist file: %s\n", filename.c_str());
+      return;
+    }
+
+    // Clear current circuit
+    visualComponents.clear();
+    visualWires.clear();
+    selectedComponents.clear();
+    selectedWires.clear();
+    nodeConnections.clear();
+    componentNodeToNumber.clear();
+    nextNodeNumber = 1;
+
+    std::string line;
+    float xPos = 100.0f;
+    float yPos = 100.0f;
+    int componentCount = 0;
+
+    while (std::getline(file, line)) {
+      // Skip comments and empty lines
+      if (line.empty() || line[0] == '*' || line[0] == '.' || line[0] == '+') {
+        continue;
+      }
+
+      std::istringstream iss(line);
+      std::string componentName;
+      int node1, node2;
+      std::string dcKeyword;
+      float value;
+
+      iss >> componentName >> node1 >> node2;
+
+      if (componentName.empty()) continue;
+
+      char type = componentName[0];
+      std::string name = componentName.substr(1);  // Remove prefix
+
+      // Parse value (handle optional DC keyword)
+      std::string nextToken;
+      iss >> nextToken;
+      if (nextToken == "DC" || nextToken == "dc") {
+        iss >> value;
+      } else {
+        value = std::stof(nextToken);
+      }
+
+      // Create visual component
+      VisualComponent comp(name, "", ImVec2(xPos, yPos));
+      comp.nodeA = node1;
+      comp.nodeB = node2;
+      comp.value = value;
+
+      // Set component type based on SPICE prefix
+      if (type == 'R' || type == 'r') {
+        comp.type = "resistor";
+      } else if (type == 'C' || type == 'c') {
+        comp.type = "capacitor";
+      } else if (type == 'L' || type == 'l') {
+        comp.type = "inductor";
+      } else if (type == 'V' || type == 'v') {
+        comp.type = "voltage_source";
+      } else if (type == 'I' || type == 'i') {
+        comp.type = "current_source";
+      } else {
+        printf("Unknown component type: %c\n", type);
+        continue;
+      }
+
+      visualComponents.push_back(comp);
+
+      // Position next component (grid layout)
+      componentCount++;
+      xPos += 150.0f;
+      if (componentCount % 5 == 0) {
+        xPos = 100.0f;
+        yPos += 100.0f;
+      }
+    }
+
+    file.close();
+
+    // Rebuild circuit
+    updateCircuitComponentNodes();
+
+    printf("Netlist imported from: %s\n", filename.c_str());
+    printf("Imported %d components\n", (int)visualComponents.size());
   }
 
   /**
