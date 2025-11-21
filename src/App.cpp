@@ -1227,7 +1227,9 @@ class App {
         if (filename.find(".cir") == std::string::npos) {
           filename += ".cir";
         }
-        saveCircuitToFile(filename);
+        // Save to circuits/ folder
+        std::string fullPath = "circuits/" + filename;
+        saveCircuitToFile(fullPath);
         currentFilename = filename;
         ImGui::CloseCurrentPopup();
       }
@@ -1272,7 +1274,9 @@ class App {
         if (filename.find(".cir") == std::string::npos) {
           filename += ".cir";
         }
-        loadCircuitFromFile(filename);
+        // Load from circuits/ folder
+        std::string fullPath = "circuits/" + filename;
+        loadCircuitFromFile(fullPath);
         currentFilename = filename;
         ImGui::CloseCurrentPopup();
       }
@@ -1280,6 +1284,30 @@ class App {
       ImGui::SameLine();
 
       if (ImGui::Button("Cancel", ImVec2(120, 0))) {
+        ImGui::CloseCurrentPopup();
+      }
+
+      ImGui::Spacing();
+      ImGui::Separator();
+      ImGui::Spacing();
+      ImGui::Text("Example Circuits:");
+      ImGui::Spacing();
+
+      if (ImGui::Button("Voltage Divider", ImVec2(250, 0))) {
+        loadCircuitFromFile("circuits/examples/voltage_divider.cir");
+        currentFilename = "";  // Clear filename to prevent overwriting example
+        ImGui::CloseCurrentPopup();
+      }
+
+      if (ImGui::Button("RC Circuit", ImVec2(250, 0))) {
+        loadCircuitFromFile("circuits/examples/rc_circuit.cir");
+        currentFilename = "";  // Clear filename to prevent overwriting example
+        ImGui::CloseCurrentPopup();
+      }
+
+      if (ImGui::Button("RLC Circuit", ImVec2(250, 0))) {
+        loadCircuitFromFile("circuits/examples/rlc_circuit.cir");
+        currentFilename = "";  // Clear filename to prevent overwriting example
         ImGui::CloseCurrentPopup();
       }
 
@@ -1319,7 +1347,9 @@ class App {
             filename.find(".cir") == std::string::npos) {
           filename += ".net";
         }
-        exportNetlist(filename);
+        // Export to netlists/ folder
+        std::string fullPath = "netlists/" + filename;
+        exportNetlist(fullPath);
         ImGui::CloseCurrentPopup();
       }
 
@@ -1367,7 +1397,9 @@ class App {
             filename.find(".cir") == std::string::npos) {
           filename += ".net";
         }
-        importNetlist(filename);
+        // Import from netlists/ folder
+        std::string fullPath = "netlists/" + filename;
+        importNetlist(fullPath);
         ImGui::CloseCurrentPopup();
       }
 
