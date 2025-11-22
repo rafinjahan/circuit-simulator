@@ -108,6 +108,7 @@ class App {
     int startNodeIndex = -1;
     int endComponentIndex = -1;
     int endNodeIndex = -1;
+    int carriedNodeNumber = -1;  // Node number carried by this wire
     ImU32 color = IM_COL32(255, 0, 0, 255);
     float thickness = 2.0f;
   };
@@ -199,6 +200,12 @@ class App {
   std::map<std::pair<int, int>, int>
       componentNodeToNumber;  // Fast lookup: {compIndex, nodeIndex} ->
                               // nodeNumber
+  std::map<std::pair<int, int>, int>
+      positionToNodeNumber;  // Reverse lookup: (x, y) position -> node number
+                             // for inheritance
+  std::map<std::pair<int, int>, int>
+      positionToWireCarryNodeNumber;  // Track wire-carried node numbers at
+                                      // positions
 
  public:
   Circuit circuit;
@@ -229,6 +236,106 @@ class App {
       return ImVec2(-80, -10);
     }
     return ImVec2(0, -25);
+  }
+
+  /**
+   * Converts an ImVec2 position to a pair<int, int> for use as map key.
+   * Rounds coordinates to nearest integer.
+   */
+  std::pair<int, int> positionToKey(ImVec2 pos) {
+    return std::make_pair((int)std::round(pos.x), (int)std::round(pos.y));
+  }
+
+  /**
+   * Stores a node number at a specific position for later lookup.
+   * Updates positionToNodeNumber map: (x, y) position -> node number
+   */
+  void storeNodeAtPosition(int nodeNum, ImVec2 position) {
+    auto key = positionToKey(position);
+    positionToNodeNumber[key] = nodeNum;
+    printf("Stored node %d at position (%.1f, %.1f) -> key (%d, %d)\n", nodeNum,
+           position.x, position.y, key.first, key.second);
+  }
+
+  /**
+   * Gets node number at a position from positionToNodeNumber map.
+   * Uses tolerant lookup: first tries exact match, then searches nearby within
+   * SNAP_DISTANCE. Checks both component nodes and wire-carried nodes.
+   * Returns the node number if found, -1 otherwise.
+   */
+  int getNodeNumberAtPosition(ImVec2 position, float SNAP_DISTANCE = 20.0f) {
+    auto key = positionToKey(position);
+
+    // First, try exact key lookup in positionToNodeNumber map
+    auto it = positionToNodeNumber.find(key);
+    if (it != positionToNodeNumber.end()) {
+      printf("Found node %d at position (%.1f, %.1f) via exact match\n",
+             it->second, position.x, position.y);
+      return it->second;
+    }
+
+    // If exact match fails, search nearby positions within SNAP_DISTANCE
+    // in positionToNodeNumber map
+    for (auto& entry : positionToNodeNumber) {
+      float ex = (float)entry.first.first;
+      float ey = (float)entry.first.second;
+      float dx = position.x - ex;
+      float dy = position.y - ey;
+      float dist = sqrt(dx * dx + dy * dy);
+      if (dist <= SNAP_DISTANCE) {
+        printf(
+            "Found node %d at position (%.1f, %.1f) via nearby search (dist "
+            "%.1f)\n",
+            entry.second, position.x, position.y, dist);
+        return entry.second;
+      }
+    }
+
+    // Also search in positionToWireCarryNodeNumber map for wire-carried nodes
+    for (auto& entry : positionToWireCarryNodeNumber) {
+      float ex = (float)entry.first.first;
+      float ey = (float)entry.first.second;
+      float dx = position.x - ex;
+      float dy = position.y - ey;
+      float dist = sqrt(dx * dx + dy * dy);
+      if (dist <= SNAP_DISTANCE) {
+        printf(
+            "Found wire-carried node %d at position (%.1f, %.1f) via nearby "
+            "search (dist %.1f)\n",
+            entry.second, position.x, position.y, dist);
+        return entry.second;
+      }
+    }
+
+    printf("No node found at position (%.1f, %.1f)\n", position.x, position.y);
+    return -1;
+  }
+
+  /**
+   * Stores a wire-carried node number at a position.
+   * Used when a wire carries a node through its path to endpoint.
+   */
+  void storeWireCarryNodeAtPosition(int nodeNum, ImVec2 position) {
+    auto key = positionToKey(position);
+    positionToWireCarryNodeNumber[key] = nodeNum;
+    printf(
+        "Stored wire-carry node %d at position (%.1f, %.1f) -> key (%d, %d)\n",
+        nodeNum, position.x, position.y, key.first, key.second);
+  }
+
+  /**
+   * Gets wire-carried node number at a position.
+   * Returns the carried node number if found, -1 otherwise.
+   */
+  int getWireCarryNodeAtPosition(ImVec2 position) {
+    auto key = positionToKey(position);
+    auto it = positionToWireCarryNodeNumber.find(key);
+    if (it != positionToWireCarryNodeNumber.end()) {
+      printf("Found wire-carry node %d at position (%.1f, %.1f)\n", it->second,
+             position.x, position.y);
+      return it->second;
+    }
+    return -1;
   }
 
   /**
@@ -594,14 +701,27 @@ class App {
         ImVec2 gridCenter = ImVec2(snapX, snapY);
         VisualComponent resistor(name, "resistor", gridCenter);
         resistor.value = value;
-        resistor.nodeA = nodeA;
-        resistor.nodeB = nodeB;
+
+        // Assign sequential node numbers
+        resistor.nodeA = nextNodeNumber++;
+        resistor.nodeB = nextNodeNumber++;
+
         resistor.color = IM_COL32(101, 67, 33, 255);
         resistor.size = ImVec2(90, 50);
         resistor.labelOffset =
             getDefaultLabelOffset("resistor", resistor.rotation);
         visualComponents.push_back(resistor);
-        initializeComponentNodes(visualComponents.size() - 1);
+
+        // Get the newly added component
+        int compIdx = visualComponents.size() - 1;
+        VisualComponent& comp = visualComponents[compIdx];
+
+        // Get node positions and store them in positionToNodeNumber map
+        auto [nodeAPos, nodeBPos] = getComponentNodePositions(comp);
+        storeNodeAtPosition(comp.nodeA, nodeAPos);
+        storeNodeAtPosition(comp.nodeB, nodeBPos);
+
+        initializeComponentNodes(compIdx);
 
         ImGui::CloseCurrentPopup();
       }
@@ -651,14 +771,27 @@ class App {
         ImVec2 gridCenter = ImVec2(snapX, snapY);
         VisualComponent inductor(name, "inductor", gridCenter);
         inductor.value = value;
-        inductor.nodeA = nodeA;
-        inductor.nodeB = nodeB;
+
+        // Assign sequential node numbers
+        inductor.nodeA = nextNodeNumber++;
+        inductor.nodeB = nextNodeNumber++;
+
         inductor.color = IM_COL32(30, 144, 255, 255);
         inductor.size = ImVec2(90, 50);
         inductor.labelOffset =
             getDefaultLabelOffset("inductor", inductor.rotation);
         visualComponents.push_back(inductor);
-        initializeComponentNodes(visualComponents.size() - 1);
+
+        // Get the newly added component
+        int compIdx = visualComponents.size() - 1;
+        VisualComponent& comp = visualComponents[compIdx];
+
+        // Get node positions and store them in positionToNodeNumber map
+        auto [nodeAPos, nodeBPos] = getComponentNodePositions(comp);
+        storeNodeAtPosition(comp.nodeA, nodeAPos);
+        storeNodeAtPosition(comp.nodeB, nodeBPos);
+
+        initializeComponentNodes(compIdx);
 
         ImGui::CloseCurrentPopup();
       }
@@ -708,15 +841,28 @@ class App {
         ImVec2 gridCenter = ImVec2(snapX, snapY);
         VisualComponent capacitor(name, "capacitor", gridCenter);
         capacitor.value = value;
-        capacitor.nodeA = nodeA;
-        capacitor.nodeB = nodeB;
+
+        // Assign sequential node numbers
+        capacitor.nodeA = nextNodeNumber++;
+        capacitor.nodeB = nextNodeNumber++;
+
         capacitor.color = IM_COL32(0, 0, 0, 255);
         capacitor.size =
             ImVec2(90, 50);  // 90x50 size - nodes align with 30px grid
         capacitor.labelOffset =
             getDefaultLabelOffset("capacitor", capacitor.rotation);
         visualComponents.push_back(capacitor);
-        initializeComponentNodes(visualComponents.size() - 1);
+
+        // Get the newly added component
+        int compIdx = visualComponents.size() - 1;
+        VisualComponent& comp = visualComponents[compIdx];
+
+        // Get node positions and store them in positionToNodeNumber map
+        auto [nodeAPos, nodeBPos] = getComponentNodePositions(comp);
+        storeNodeAtPosition(comp.nodeA, nodeAPos);
+        storeNodeAtPosition(comp.nodeB, nodeBPos);
+
+        initializeComponentNodes(compIdx);
 
         ImGui::CloseCurrentPopup();
       }
@@ -767,8 +913,11 @@ class App {
         ImVec2 gridCenter = ImVec2(snapX, snapY);
         VisualComponent voltageSource(name, "voltage_source", gridCenter);
         voltageSource.value = value;
-        voltageSource.nodeA = nodeA;
-        voltageSource.nodeB = nodeB;
+
+        // Assign sequential node numbers
+        voltageSource.nodeA = nextNodeNumber++;
+        voltageSource.nodeB = nextNodeNumber++;
+
         voltageSource.color = IM_COL32(220, 20, 60, 255);
         voltageSource.size =
             ImVec2(90, 60);  // 90x60 size - nodes align with 30px grid
@@ -776,7 +925,17 @@ class App {
         voltageSource.labelOffset =
             getDefaultLabelOffset("voltage_source", voltageSource.rotation);
         visualComponents.push_back(voltageSource);
-        initializeComponentNodes(visualComponents.size() - 1);
+
+        // Get the newly added component
+        int compIdx = visualComponents.size() - 1;
+        VisualComponent& comp = visualComponents[compIdx];
+
+        // Get node positions and store them in positionToNodeNumber map
+        auto [nodeAPos, nodeBPos] = getComponentNodePositions(comp);
+        storeNodeAtPosition(comp.nodeA, nodeAPos);
+        storeNodeAtPosition(comp.nodeB, nodeBPos);
+
+        initializeComponentNodes(compIdx);
 
         ImGui::CloseCurrentPopup();
       }
@@ -823,8 +982,11 @@ class App {
         ImVec2 gridCenter = ImVec2(snapX, snapY);
         VisualComponent currentSource(name, "current_source", gridCenter);
         currentSource.value = value;
-        currentSource.nodeA = nodeA;
-        currentSource.nodeB = nodeB;
+
+        // Assign sequential node numbers
+        currentSource.nodeA = nextNodeNumber++;
+        currentSource.nodeB = nextNodeNumber++;
+
         currentSource.color = IM_COL32(34, 139, 34, 255);
         currentSource.size =
             ImVec2(90, 60);  // 90x60 size - nodes align with 30px grid
@@ -832,7 +994,17 @@ class App {
         currentSource.labelOffset =
             getDefaultLabelOffset("current_source", currentSource.rotation);
         visualComponents.push_back(currentSource);
-        initializeComponentNodes(visualComponents.size() - 1);
+
+        // Get the newly added component
+        int compIdx = visualComponents.size() - 1;
+        VisualComponent& comp = visualComponents[compIdx];
+
+        // Get node positions and store them in positionToNodeNumber map
+        auto [nodeAPos, nodeBPos] = getComponentNodePositions(comp);
+        storeNodeAtPosition(comp.nodeA, nodeAPos);
+        storeNodeAtPosition(comp.nodeB, nodeBPos);
+
+        initializeComponentNodes(compIdx);
 
         ImGui::CloseCurrentPopup();
       }
@@ -856,13 +1028,25 @@ class App {
                     gridSpacing;
         ImVec2 gridCenter = ImVec2(snapX, snapY);
         VisualComponent ground(name, "ground", gridCenter);
+
+        // Ground always has node 0 (ground reference)
         ground.nodeA = 0;
         ground.nodeB = 0;  // Ground only has one connection
+
         ground.color = IM_COL32(64, 64, 64, 255);
         ground.size = ImVec2(90, 60);
         ground.labelOffset = getDefaultLabelOffset("ground", ground.rotation);
         visualComponents.push_back(ground);
-        initializeComponentNodes(visualComponents.size() - 1);
+
+        // Get the newly added component
+        int compIdx = visualComponents.size() - 1;
+        VisualComponent& comp = visualComponents[compIdx];
+
+        // Get node position and store it in positionToNodeNumber map
+        auto [nodeAPos, nodeBPos] = getComponentNodePositions(comp);
+        storeNodeAtPosition(comp.nodeA, nodeAPos);
+
+        initializeComponentNodes(compIdx);
 
         ImGui::CloseCurrentPopup();
       }
@@ -972,33 +1156,52 @@ class App {
           if (!isDrawingWire) {
             // Start new wire
             currentWire.points.clear();
+            currentWire.carriedNodeNumber = -1;
 
-            // Snap to grid if not snapping to component
-            ImVec2 startPoint = cursorPos;
-            if (componentIndex == -1) {
+            ImVec2 startPoint;
+
+            if (componentIndex != -1) {
+              // Wire starting on a component node - use exact component node
+              // position
+              auto [nodeA, nodeB] =
+                  getComponentNodePositions(visualComponents[componentIndex]);
+              // Get the actual absolute position (in canvas/world coordinates)
+              startPoint = (nodeIndex == 0) ? nodeA : nodeB;
+              currentWire.startComponentIndex = componentIndex;
+              currentWire.startNodeIndex = nodeIndex;
+              printf(
+                  "\nWire started on component %d, node %d at position (%.1f, "
+                  "%.1f)\n",
+                  componentIndex, nodeIndex, startPoint.x, startPoint.y);
+            } else {
               // Convert to canvas-relative coordinates for grid snapping
               ImVec2 canvasRelativePos =
                   ImVec2(cursorPos.x - canvasPos.x, cursorPos.y - canvasPos.y);
               ImVec2 snappedPos = snapToGrid(canvasRelativePos);
-              startPoint = ImVec2(canvasPos.x + snappedPos.x,
-                                  canvasPos.y + snappedPos.y);
+              // Keep startPoint in CANVAS/WORLD coordinates (not screen)
+              // This matches how component node positions are stored
+              startPoint = snappedPos;
+              currentWire.startComponentIndex = -1;
+              currentWire.startNodeIndex = -1;
             }
 
             currentWire.points.push_back(startPoint);
             wireCurrentEnd = startPoint;
             isDrawingWire = true;
 
-            // Store start connection if snapped to component
-            if (componentIndex != -1) {
-              currentWire.startComponentIndex = componentIndex;
-              currentWire.startNodeIndex = nodeIndex;
-              printf("Wire started on component %d, node %d at (%.1f, %.1f)\n",
-                     componentIndex, nodeIndex, startPoint.x, startPoint.y);
+            // Search for node number at wire start position
+            int nodeAtStart = getNodeNumberAtPosition(startPoint);
+            if (nodeAtStart != -1) {
+              // Found a node at start position - wire will carry this node
+              currentWire.carriedNodeNumber = nodeAtStart;
+              printf(
+                  "Wire started at position (%.1f, %.1f) - carrying node %d\n",
+                  startPoint.x, startPoint.y, nodeAtStart);
             } else {
-              currentWire.startComponentIndex = -1;
-              currentWire.startNodeIndex = -1;
-              printf("Wire started on canvas at (%.1f, %.1f)\n", startPoint.x,
-                     startPoint.y);
+              printf(
+                  "Wire started at position (%.1f, %.1f) - no node found at "
+                  "start\n",
+                  startPoint.x, startPoint.y);
             }
           } else {
             // Add new point to existing wire using constrained position
@@ -1017,8 +1220,12 @@ class App {
             ImVec2 canvasRelativePos =
                 ImVec2(cursorPos.x - canvasPos.x, cursorPos.y - canvasPos.y);
             ImVec2 snappedPos = snapToGrid(canvasRelativePos);
+            // Keep in CANVAS/WORLD coordinates (not screen)
+            constrainedEnd = snappedPos;
+          } else {
+            // When snapped to component, convert to canvas coordinates
             constrainedEnd =
-                ImVec2(canvasPos.x + snappedPos.x, canvasPos.y + snappedPos.y);
+                ImVec2(cursorPos.x - canvasPos.x, cursorPos.y - canvasPos.y);
           }
 
           if (!currentWire.points.empty()) {
@@ -1038,30 +1245,42 @@ class App {
             // Snap the constrained end to grid (unless it's a component
             // connection)
             if (componentIndex == -1) {
-              ImVec2 canvasRelativeEnd = ImVec2(constrainedEnd.x - canvasPos.x,
-                                                constrainedEnd.y - canvasPos.y);
+              ImVec2 canvasRelativeEnd =
+                  ImVec2(constrainedEnd.x, constrainedEnd.y);
               ImVec2 snappedEnd = snapToGrid(canvasRelativeEnd);
-              constrainedEnd = ImVec2(canvasPos.x + snappedEnd.x,
-                                      canvasPos.y + snappedEnd.y);
+              // Keep in CANVAS/WORLD coordinates
+              constrainedEnd = snappedEnd;
             }
           }
           wireCurrentEnd = constrainedEnd;
 
-          // Draw existing wire segments
+          // Draw existing wire segments in SCREEN coordinates
           for (size_t i = 0; i < currentWire.points.size() - 1; i++) {
-            drawList->AddLine(currentWire.points[i], currentWire.points[i + 1],
-                              IM_COL32(255, 0, 0, 255), 3.0f);
+            ImVec2 p1 = ImVec2(currentWire.points[i].x + canvasPos.x,
+                               currentWire.points[i].y + canvasPos.y);
+            ImVec2 p2 = ImVec2(currentWire.points[i + 1].x + canvasPos.x,
+                               currentWire.points[i + 1].y + canvasPos.y);
+            drawList->AddLine(p1, p2, IM_COL32(255, 0, 0, 255), 3.0f);
           }
 
-          // Draw line from last point to constrained cursor position
+          // Draw line from last point to constrained cursor position in SCREEN
+          // coordinates
           if (!currentWire.points.empty()) {
-            drawList->AddLine(currentWire.points.back(), wireCurrentEnd,
+            ImVec2 lastPointScreen =
+                ImVec2(currentWire.points.back().x + canvasPos.x,
+                       currentWire.points.back().y + canvasPos.y);
+            ImVec2 currentEndScreen = ImVec2(wireCurrentEnd.x + canvasPos.x,
+                                             wireCurrentEnd.y + canvasPos.y);
+            drawList->AddLine(lastPointScreen, currentEndScreen,
                               IM_COL32(255, 0, 0, 255), 3.0f);
           }
 
-          // Draw points
+          // Draw points in SCREEN coordinates
           for (const ImVec2& point : currentWire.points) {
-            drawList->AddCircleFilled(point, 4.0f, IM_COL32(0, 255, 0, 255));
+            ImVec2 screenPoint =
+                ImVec2(point.x + canvasPos.x, point.y + canvasPos.y);
+            drawList->AddCircleFilled(screenPoint, 4.0f,
+                                      IM_COL32(0, 255, 0, 255));
           }
         }
 
@@ -1074,19 +1293,22 @@ class App {
           if (currentWire.points.size() >= 2) {
             ImVec2 wireEndPoint = currentWire.points.back();
             auto [endComponentIndex, endNodeIndex] = findClosestComponentNode(
-                wireEndPoint, canvasPos, 15.0f);  // 15px snap radius
+                ImVec2(wireEndPoint.x + canvasPos.x,
+                       wireEndPoint.y + canvasPos.y),
+                canvasPos, 15.0f);  // 15px snap radius, convert to screen
+                                    // coords for search
 
             if (endComponentIndex != -1) {
               // Wire endpoint is close to a component node - auto-connect
               currentWire.endComponentIndex = endComponentIndex;
               currentWire.endNodeIndex = endNodeIndex;
 
-              // Update the wire endpoint to exact component node position
+              // Update the wire endpoint to exact component node position (in
+              // canvas coords)
               auto [nodeA, nodeB] = getComponentNodePositions(
                   visualComponents[endComponentIndex]);
-              nodeA = ImVec2(canvasPos.x + nodeA.x, canvasPos.y + nodeA.y);
-              nodeB = ImVec2(canvasPos.x + nodeB.x, canvasPos.y + nodeB.y);
-              currentWire.points.back() = (endNodeIndex == 0) ? nodeA : nodeB;
+              ImVec2 exactNodePos = (endNodeIndex == 0) ? nodeA : nodeB;
+              currentWire.points.back() = exactNodePos;
 
               printf("Wire endpoint auto-connected to component %d, node %d\n",
                      endComponentIndex, endNodeIndex);
@@ -1099,12 +1321,39 @@ class App {
             printf(
                 "Wire completed with ESC - %zu points, start: (%.1f, %.1f) "
                 "end: (%.1f, %.1f), startComp: %d, startNode: %d, endComp: %d, "
-                "endNode: %d\n",
+                "endNode: %d, carriedNode: %d\n",
                 currentWire.points.size(), currentWire.points[0].x,
                 currentWire.points[0].y, currentWire.points.back().x,
                 currentWire.points.back().y, currentWire.startComponentIndex,
                 currentWire.startNodeIndex, currentWire.endComponentIndex,
-                currentWire.endNodeIndex);
+                currentWire.endNodeIndex, currentWire.carriedNodeNumber);
+
+            // Handle wire-carried node transfer if wire is carrying a node
+            if (currentWire.carriedNodeNumber != -1) {
+              ImVec2 wireEndPoint = currentWire.points.back();
+
+              // Search for node at wire end position
+              int nodeAtEnd = getNodeNumberAtPosition(wireEndPoint);
+              if (nodeAtEnd != -1) {
+                // Found a node at end position - update it with carried node
+                // number
+                printf(
+                    "Wire end position (%.1f, %.1f) has node %d - updating to "
+                    "carried node %d\n",
+                    wireEndPoint.x, wireEndPoint.y, nodeAtEnd,
+                    currentWire.carriedNodeNumber);
+                // Update the positionToNodeNumber map with carried node
+                storeNodeAtPosition(currentWire.carriedNodeNumber,
+                                    wireEndPoint);
+                // Also store in wire carry map
+                storeWireCarryNodeAtPosition(currentWire.carriedNodeNumber,
+                                             wireEndPoint);
+              } else {
+                printf(
+                    "Wire end position (%.1f, %.1f) has no node - skipping\n",
+                    wireEndPoint.x, wireEndPoint.y);
+              }
+            }
 
             visualWires.push_back(currentWire);
 
@@ -2021,6 +2270,21 @@ class App {
 
     // Stop component dragging but keep selection
     if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+      if (isDraggingComponent) {
+        // Update node positions in map for all moved components
+        for (int compIndex : selectedComponents) {
+          if (compIndex >= 0 && compIndex < visualComponents.size()) {
+            VisualComponent& comp = visualComponents[compIndex];
+            // Get the new node positions after movement
+            auto [nodeAPos, nodeBPos] = getComponentNodePositions(comp);
+            // Store updated positions in map
+            storeNodeAtPosition(comp.nodeA, nodeAPos);
+            storeNodeAtPosition(comp.nodeB, nodeBPos);
+            printf("Updated component %s node positions after movement\n",
+                   comp.name.c_str());
+          }
+        }
+      }
       isDraggingComponent = false;
       // Don't clear selection here - components remain selected as a group
     }
@@ -2467,22 +2731,24 @@ class App {
 
     auto& comp = visualComponents[componentIndex];
 
+    // Preserve the node numbers already assigned to the component
+    // Only initialize the componentNodeToNumber map with existing values
     if (isGroundComponent(comp)) {
-      comp.nodeA = 0;
-      comp.nodeB = 0;
+      // Ground stays at node 0
       componentNodeToNumber[{componentIndex, 0}] = 0;
       componentNodeToNumber[{componentIndex, 1}] = 0;
       printf(
-          "Initialized ground component %s with default node 0 (not "
-          "propagating GND yet)\n",
+          "Initialized ground component %s with node 0 (preserving existing "
+          "assignment)\n",
           comp.name.c_str());
     } else {
-      comp.nodeA = -1;
-      comp.nodeB = -1;
-      componentNodeToNumber[{componentIndex, 0}] = -1;
-      componentNodeToNumber[{componentIndex, 1}] = -1;
-      printf("Initialized component %s with default nodes -1,-1 (unassigned)\n",
-             comp.name.c_str());
+      // Preserve the already-assigned node numbers from component creation
+      componentNodeToNumber[{componentIndex, 0}] = comp.nodeA;
+      componentNodeToNumber[{componentIndex, 1}] = comp.nodeB;
+      printf(
+          "Initialized component %s with preserved nodes: nodeA=%d, "
+          "nodeB=%d\n",
+          comp.name.c_str(), comp.nodeA, comp.nodeB);
     }
 
     // Rebuild circuit to include the new component
@@ -3443,61 +3709,59 @@ class App {
           std::find(selectedWires.begin(), selectedWires.end(), wireIndex) !=
           selectedWires.end();
 
-      std::vector<ImVec2> actualPoints = wire.points;
+      std::vector<ImVec2> screenPoints;
+      // Convert all wire points from canvas to screen coordinates
+      for (const auto& point : wire.points) {
+        screenPoints.push_back(
+            ImVec2(point.x + canvasPos.x, point.y + canvasPos.y));
+      }
 
-      // Update first point if connected to component
-      if (wire.startComponentIndex >= 0 &&
-          wire.startComponentIndex < visualComponents.size()) {
-        auto [nodeA, nodeB] = getComponentNodePositions(
-            visualComponents[wire.startComponentIndex]);
+      // Draw all wire segments with selection highlighting
+      ImU32 wireColor = isWireSelected
+                            ? IM_COL32(255, 255, 0, 255)
+                            : wire.color;  // Yellow for selected wires
+      float wireThickness = isWireSelected
+                                ? wire.thickness + 1.5f
+                                : wire.thickness;  // Thicker for selected wires
 
-        // Draw all wire segments with selection highlighting
-        ImU32 wireColor = isWireSelected
-                              ? IM_COL32(255, 255, 0, 255)
-                              : wire.color;  // Yellow for selected wires
-        float wireThickness =
-            isWireSelected ? wire.thickness + 1.5f
-                           : wire.thickness;  // Thicker for selected wires
+      for (size_t i = 0; i < screenPoints.size() - 1; i++) {
+        drawList->AddLine(screenPoints[i], screenPoints[i + 1], wireColor,
+                          wireThickness);
+      }
 
-        for (size_t i = 0; i < actualPoints.size() - 1; i++) {
-          drawList->AddLine(actualPoints[i], actualPoints[i + 1], wireColor,
-                            wireThickness);
+      // Draw connection points with selection highlighting
+      ImU32 pointColor = isWireSelected ? IM_COL32(255, 255, 0, 255)
+                                        : IM_COL32(0, 0, 255, 255);
+      float pointSize = isWireSelected ? 3.0f : 2.0f;
+
+      for (size_t pointIndex = 0; pointIndex < screenPoints.size();
+           pointIndex++) {
+        const ImVec2& screenPoint = screenPoints[pointIndex];
+        drawList->AddCircleFilled(screenPoint, pointSize, pointColor);
+
+        // Display node number next to connection points
+        int nodeNumber = -1;
+        if (pointIndex == 0) {
+          // Start point - get node number from start connection
+          if (wire.startComponentIndex >= 0) {
+            nodeNumber =
+                getNodeNumber(wire.startComponentIndex, wire.startNodeIndex);
+          }
+        } else if (pointIndex == screenPoints.size() - 1) {
+          // End point - get node number from end connection
+          if (wire.endComponentIndex >= 0) {
+            nodeNumber =
+                getNodeNumber(wire.endComponentIndex, wire.endNodeIndex);
+          }
         }
 
-        // Draw connection points with selection highlighting
-        ImU32 pointColor = isWireSelected ? IM_COL32(255, 255, 0, 255)
-                                          : IM_COL32(0, 0, 255, 255);
-        float pointSize = isWireSelected ? 3.0f : 2.0f;
-        for (size_t pointIndex = 0; pointIndex < actualPoints.size();
-             pointIndex++) {
-          const ImVec2& point = actualPoints[pointIndex];
-          drawList->AddCircleFilled(point, pointSize, pointColor);
-
-          // Display node number next to connection points
-          int nodeNumber = -1;
-          if (pointIndex == 0) {
-            // Start point - get node number from start connection
-            if (wire.startComponentIndex >= 0) {
-              nodeNumber =
-                  getNodeNumber(wire.startComponentIndex, wire.startNodeIndex);
-            }
-          } else if (pointIndex == actualPoints.size() - 1) {
-            // End point - get node number from end connection
-            if (wire.endComponentIndex >= 0) {
-              nodeNumber =
-                  getNodeNumber(wire.endComponentIndex, wire.endNodeIndex);
-            }
-          }
-
-          // Draw node number if valid
-          if (nodeNumber >= 0) {
-            std::string nodeText =
-                (nodeNumber == 0) ? "GND" : std::to_string(nodeNumber);
-            ImVec2 textPos =
-                ImVec2(point.x + 8, point.y - 8);  // Offset from the dot
-            drawList->AddText(textPos, IM_COL32(0, 0, 0, 255),
-                              nodeText.c_str());
-          }
+        // Draw node number if valid
+        if (nodeNumber >= 0) {
+          std::string nodeText =
+              (nodeNumber == 0) ? "GND" : std::to_string(nodeNumber);
+          ImVec2 textPos = ImVec2(screenPoint.x + 8,
+                                  screenPoint.y - 8);  // Offset from the dot
+          drawList->AddText(textPos, IM_COL32(0, 0, 0, 255), nodeText.c_str());
         }
       }
     }
