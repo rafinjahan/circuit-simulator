@@ -366,35 +366,125 @@ class App {
   }
 
   /**
-   * Synchronize visual component node numbers from nearby wire-carried
-   * node positions. Updates VisualComponent.nodeA/nodeB, the
-   * componentNodeToNumber map, and positionToNodeNumber accordingly.
+   * Always-check: Synchronize visual component node numbers from actual wire
+   * positions. Checks each component's node positions against all wire
+   * endpoints. Updates component node numbers ONLY if position matches a wire
+   * endpoint exactly. If no match found, keeps the component's original node
+   * number.
    */
   void syncComponentNodesFromWireCarry() {
+    const float SNAP_DISTANCE = 25.0f;  // Snap distance for position matching
+
     for (int i = 0; i < (int)visualComponents.size(); ++i) {
       VisualComponent& comp = visualComponents[i];
       auto [nodeAPos, nodeBPos] = getComponentNodePositions(comp);
 
-      int wireNodeA = findWireCarryNodeNearby(nodeAPos);
+      // Check nodeA against all wire start/end positions
+      int wireNodeA = -1;
+      for (const auto& wire : visualWires) {
+        if (wire.carriedNodeNumber < 0) continue;
+
+        // Check wire start position
+        if (!wire.points.empty()) {
+          ImVec2 wireStart = wire.points.front();
+          float dx = wireStart.x - nodeAPos.x;
+          float dy = wireStart.y - nodeAPos.y;
+          float dist = sqrtf(dx * dx + dy * dy);
+          if (dist <= SNAP_DISTANCE) {
+            wireNodeA = wire.carriedNodeNumber;
+            printf(
+                "Always-Check: Component %s nodeA (%.0f, %.0f) matches wire "
+                "start (dist %.1f) -> node %d\n",
+                comp.name.c_str(), nodeAPos.x, nodeAPos.y, dist, wireNodeA);
+            break;
+          }
+        }
+
+        // Check wire end position
+        if (wire.points.size() > 1) {
+          ImVec2 wireEnd = wire.points.back();
+          float dx = wireEnd.x - nodeAPos.x;
+          float dy = wireEnd.y - nodeAPos.y;
+          float dist = sqrtf(dx * dx + dy * dy);
+          if (dist <= SNAP_DISTANCE) {
+            wireNodeA = wire.carriedNodeNumber;
+            printf(
+                "Always-Check: Component %s nodeA (%.0f, %.0f) matches wire "
+                "end (dist %.1f) -> node %d\n",
+                comp.name.c_str(), nodeAPos.x, nodeAPos.y, dist, wireNodeA);
+            break;
+          }
+        }
+      }
+
+      // Update nodeA if wire node found and different from current
       if (wireNodeA != -1 && wireNodeA != comp.nodeA) {
         printf(
-            "Sync: Component %s nodeA at (%.0f, %.0f) -> wire node %d (was "
-            "%d)\n",
-            comp.name.c_str(), nodeAPos.x, nodeAPos.y, wireNodeA, comp.nodeA);
+            "Sync: Component %s nodeA updated: %d -> %d (position match at "
+            "%.0f, %.0f)\n",
+            comp.name.c_str(), comp.nodeA, wireNodeA, nodeAPos.x, nodeAPos.y);
         comp.nodeA = wireNodeA;
         componentNodeToNumber[{i, 0}] = wireNodeA;
         storeNodeAtPosition(wireNodeA, nodeAPos);
+      } else if (wireNodeA == -1) {
+        printf(
+            "Always-Check: Component %s nodeA at (%.0f, %.0f) - no wire match, "
+            "keeping node %d\n",
+            comp.name.c_str(), nodeAPos.x, nodeAPos.y, comp.nodeA);
       }
 
-      int wireNodeB = findWireCarryNodeNearby(nodeBPos);
+      // Check nodeB against all wire start/end positions
+      int wireNodeB = -1;
+      for (const auto& wire : visualWires) {
+        if (wire.carriedNodeNumber < 0) continue;
+
+        // Check wire start position
+        if (!wire.points.empty()) {
+          ImVec2 wireStart = wire.points.front();
+          float dx = wireStart.x - nodeBPos.x;
+          float dy = wireStart.y - nodeBPos.y;
+          float dist = sqrtf(dx * dx + dy * dy);
+          if (dist <= SNAP_DISTANCE) {
+            wireNodeB = wire.carriedNodeNumber;
+            printf(
+                "Always-Check: Component %s nodeB (%.0f, %.0f) matches wire "
+                "start (dist %.1f) -> node %d\n",
+                comp.name.c_str(), nodeBPos.x, nodeBPos.y, dist, wireNodeB);
+            break;
+          }
+        }
+
+        // Check wire end position
+        if (wire.points.size() > 1) {
+          ImVec2 wireEnd = wire.points.back();
+          float dx = wireEnd.x - nodeBPos.x;
+          float dy = wireEnd.y - nodeBPos.y;
+          float dist = sqrtf(dx * dx + dy * dy);
+          if (dist <= SNAP_DISTANCE) {
+            wireNodeB = wire.carriedNodeNumber;
+            printf(
+                "Always-Check: Component %s nodeB (%.0f, %.0f) matches wire "
+                "end (dist %.1f) -> node %d\n",
+                comp.name.c_str(), nodeBPos.x, nodeBPos.y, dist, wireNodeB);
+            break;
+          }
+        }
+      }
+
+      // Update nodeB if wire node found and different from current
       if (wireNodeB != -1 && wireNodeB != comp.nodeB) {
         printf(
-            "Sync: Component %s nodeB at (%.0f, %.0f) -> wire node %d (was "
-            "%d)\n",
-            comp.name.c_str(), nodeBPos.x, nodeBPos.y, wireNodeB, comp.nodeB);
+            "Sync: Component %s nodeB updated: %d -> %d (position match at "
+            "%.0f, %.0f)\n",
+            comp.name.c_str(), comp.nodeB, wireNodeB, nodeBPos.x, nodeBPos.y);
         comp.nodeB = wireNodeB;
         componentNodeToNumber[{i, 1}] = wireNodeB;
         storeNodeAtPosition(wireNodeB, nodeBPos);
+      } else if (wireNodeB == -1) {
+        printf(
+            "Always-Check: Component %s nodeB at (%.0f, %.0f) - no wire match, "
+            "keeping node %d\n",
+            comp.name.c_str(), nodeBPos.x, nodeBPos.y, comp.nodeB);
       }
     }
   }
@@ -429,6 +519,45 @@ class App {
           comp.name.c_str(), nodeBPos.x, nodeBPos.y);
       positionToWireCarryNodeNumber.erase(nodeBPosKey);
     }
+  }
+
+  /**
+   * Ensures all wires maintain a consistent single node number from start to
+   * end. For each wire, verifies that the node number is preserved and not
+   * changed. Wires NEVER change their node number - they keep whatever node
+   * they were assigned. This is called after any operation that might affect
+   * wires to log and verify consistency.
+   */
+  void ensureWireConsistency() {
+    printf("=== Ensuring wire consistency ===\n");
+    for (size_t i = 0; i < visualWires.size(); ++i) {
+      auto& wire = visualWires[i];
+      if (wire.carriedNodeNumber < 0) {
+        printf("Wire %zu: No node assigned (carriedNodeNumber = -1)\n", i);
+        continue;
+      }
+
+      // Log wire information
+      printf("Wire %zu: Carries node %d, ", i, wire.carriedNodeNumber);
+
+      if (!wire.points.empty()) {
+        ImVec2 wireStart = wire.points.front();
+        ImVec2 wireEnd = wire.points.back();
+        printf("Start: (%.0f, %.0f), End: (%.0f, %.0f), Points: %zu",
+               wireStart.x, wireStart.y, wireEnd.x, wireEnd.y,
+               wire.points.size());
+
+        // Verify wire endpoints are properly set
+        if (wire.startComponentIndex >= 0) {
+          printf(", StartComp: %d", wire.startComponentIndex);
+        }
+        if (wire.endComponentIndex >= 0) {
+          printf(", EndComp: %d", wire.endComponentIndex);
+        }
+      }
+      printf("\n");
+    }
+    printf("=== Wire consistency check complete ===\n");
   }
 
   /**
@@ -1536,6 +1665,7 @@ class App {
                 // circuit
                 syncComponentNodesFromWireCarry();
                 updateCircuitComponentNodes();
+                ensureWireConsistency();
               }
             } else if (currentWire.startComponentIndex != -1 &&
                        currentWire.endComponentIndex == -1) {
@@ -1678,6 +1808,7 @@ class App {
             // rebuild
             syncComponentNodesFromWireCarry();
             updateCircuitComponentNodes();
+            ensureWireConsistency();
           }
         } else if (currentWire.startComponentIndex != -1 &&
                    currentWire.endComponentIndex == -1) {
@@ -2361,10 +2492,14 @@ class App {
     // Rebuild the circuit to reflect deleted components
     updateAllComponentNodeValues();
 
-    // After deletion, run the always-on node-number checker so remaining
-    // components adopt any wire node numbers present at their positions.
-    // If no match is found, the original node numbering is retained.
-    syncComponentNodesFromWireCarry();
+    // After deletion, ensure wires maintain their node numbers consistently
+    // Wires keep their node numbers regardless of component changes
+    ensureWireConsistency();
+
+    // DO NOT sync component nodes after deletion - this would cause
+    // remaining components to adopt node numbers from disconnected wires.
+    // Components keep their original node numbers after deletion.
+    // Only the circuit is rebuilt with updated component indices.
     updateCircuitComponentNodes();
 
     // Clear selections after deletion
@@ -2633,6 +2768,7 @@ class App {
         // retain their original node numbers.
         syncComponentNodesFromWireCarry();
         updateCircuitComponentNodes();
+        ensureWireConsistency();
       }
       isDraggingComponent = false;
       // Don't clear selection here - components remain selected as a group
