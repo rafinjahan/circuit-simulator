@@ -1330,7 +1330,17 @@ class App {
 
             // Handle wire-carried node transfer if wire is carrying a node
             if (currentWire.carriedNodeNumber != -1) {
+              ImVec2 wireStartPoint = currentWire.points.front();
               ImVec2 wireEndPoint = currentWire.points.back();
+
+              // Store wire start position with carried node number
+              storeWireCarryNodeAtPosition(currentWire.carriedNodeNumber,
+                                           wireStartPoint);
+              printf(
+                  "Stored wire start position (%.1f, %.1f) with carried node "
+                  "%d in positionToWireCarryNodeNumber\n",
+                  wireStartPoint.x, wireStartPoint.y,
+                  currentWire.carriedNodeNumber);
 
               // Search for node at wire end position
               int nodeAtEnd = getNodeNumberAtPosition(wireEndPoint);
@@ -1426,6 +1436,30 @@ class App {
       // Preserve any in-progress wire when exiting wire mode
       if (isDrawingWire && currentWire.points.size() >= 2) {
         visualWires.push_back(currentWire);
+
+        // Store wire-carried node at start and end positions
+        if (currentWire.carriedNodeNumber != -1) {
+          if (!currentWire.points.empty()) {
+            ImVec2 wireStartPoint = currentWire.points.front();
+            storeWireCarryNodeAtPosition(currentWire.carriedNodeNumber,
+                                         wireStartPoint);
+            printf(
+                "Stored wire start position (%.1f, %.1f) with carried node %d "
+                "(mode exit)\n",
+                wireStartPoint.x, wireStartPoint.y,
+                currentWire.carriedNodeNumber);
+          }
+
+          if (currentWire.points.size() > 1) {
+            ImVec2 wireEndPoint = currentWire.points.back();
+            storeWireCarryNodeAtPosition(currentWire.carriedNodeNumber,
+                                         wireEndPoint);
+            printf(
+                "Stored wire end position (%.1f, %.1f) with carried node %d "
+                "(mode exit)\n",
+                wireEndPoint.x, wireEndPoint.y, currentWire.carriedNodeNumber);
+          }
+        }
 
         // Handle different wire connection scenarios
         if (currentWire.startComponentIndex != -1 &&
@@ -2277,11 +2311,63 @@ class App {
             VisualComponent& comp = visualComponents[compIndex];
             // Get the new node positions after movement
             auto [nodeAPos, nodeBPos] = getComponentNodePositions(comp);
+
+            // Check if nodeA matches any wire-carried node position
+            int carriedNodeAtA =
+                getNodeNumberAtPosition(nodeAPos);  // This checks both maps
+            if (carriedNodeAtA != -1 && carriedNodeAtA != comp.nodeA) {
+              printf(
+                  "Component %s nodeA at (%.0f, %.0f) matches wire-carried "
+                  "node %d - updating from %d to %d\n",
+                  comp.name.c_str(), nodeAPos.x, nodeAPos.y, carriedNodeAtA,
+                  comp.nodeA, carriedNodeAtA);
+              comp.nodeA = carriedNodeAtA;
+            }
+
+            // Check if nodeB matches any wire-carried node position
+            int carriedNodeAtB =
+                getNodeNumberAtPosition(nodeBPos);  // This checks both maps
+            if (carriedNodeAtB != -1 && carriedNodeAtB != comp.nodeB) {
+              printf(
+                  "Component %s nodeB at (%.0f, %.0f) matches wire-carried "
+                  "node %d - updating from %d to %d\n",
+                  comp.name.c_str(), nodeBPos.x, nodeBPos.y, carriedNodeAtB,
+                  comp.nodeB, carriedNodeAtB);
+              comp.nodeB = carriedNodeAtB;
+            }
+
             // Store updated positions in map
             storeNodeAtPosition(comp.nodeA, nodeAPos);
             storeNodeAtPosition(comp.nodeB, nodeBPos);
             printf("Updated component %s node positions after movement\n",
                    comp.name.c_str());
+          }
+        }
+
+        // Update wire-carried node positions for all moved wires
+        for (int wireIndex : selectedWires) {
+          if (wireIndex >= 0 && wireIndex < visualWires.size()) {
+            VisualWire& wire = visualWires[wireIndex];
+            // Update wire start position in positionToWireCarryNodeNumber
+            if (!wire.points.empty() && wire.carriedNodeNumber >= 0) {
+              ImVec2 wireStartPos = wire.points[0];
+              storeWireCarryNodeAtPosition(wire.carriedNodeNumber,
+                                           wireStartPos);
+              printf(
+                  "Updated wire start position in "
+                  "positionToWireCarryNodeNumber at (%.0f, %.0f)\n",
+                  wireStartPos.x, wireStartPos.y);
+            }
+
+            // Update wire end position in positionToWireCarryNodeNumber
+            if (wire.points.size() > 1 && wire.carriedNodeNumber >= 0) {
+              ImVec2 wireEndPos = wire.points[wire.points.size() - 1];
+              storeWireCarryNodeAtPosition(wire.carriedNodeNumber, wireEndPos);
+              printf(
+                  "Updated wire end position in positionToWireCarryNodeNumber "
+                  "at (%.0f, %.0f)\n",
+                  wireEndPos.x, wireEndPos.y);
+            }
           }
         }
       }
