@@ -266,7 +266,41 @@ class App {
   int getNodeNumberAtPosition(ImVec2 position, float SNAP_DISTANCE = 20.0f) {
     auto key = positionToKey(position);
 
-    // First, try exact key lookup in positionToNodeNumber map
+    // FIRST: Check if starting on an existing wire endpoint
+    // New wires starting from existing wires should adopt that wire's node number
+    for (const auto& wire : visualWires) {
+      if (wire.carriedNodeNumber < 0) continue;
+      
+      // Check wire start position
+      if (!wire.points.empty()) {
+        ImVec2 wireStart = wire.points.front();
+        float dx = wireStart.x - position.x;
+        float dy = wireStart.y - position.y;
+        float dist = sqrt(dx * dx + dy * dy);
+        if (dist <= SNAP_DISTANCE) {
+          printf(
+              "Found existing wire at start position (%.1f, %.1f) carrying node %d (dist %.1f)\n",
+              wireStart.x, wireStart.y, wire.carriedNodeNumber, dist);
+          return wire.carriedNodeNumber;
+        }
+      }
+      
+      // Check wire end position
+      if (wire.points.size() > 1) {
+        ImVec2 wireEnd = wire.points.back();
+        float dx = wireEnd.x - position.x;
+        float dy = wireEnd.y - position.y;
+        float dist = sqrt(dx * dx + dy * dy);
+        if (dist <= SNAP_DISTANCE) {
+          printf(
+              "Found existing wire at end position (%.1f, %.1f) carrying node %d (dist %.1f)\n",
+              wireEnd.x, wireEnd.y, wire.carriedNodeNumber, dist);
+          return wire.carriedNodeNumber;
+        }
+      }
+    }
+
+    // Second, try exact key lookup in positionToNodeNumber map (component nodes)
     auto it = positionToNodeNumber.find(key);
     if (it != positionToNodeNumber.end()) {
       printf("Found node %d at position (%.1f, %.1f) via exact match\n",
@@ -274,8 +308,7 @@ class App {
       return it->second;
     }
 
-    // If exact match fails, search nearby positions within SNAP_DISTANCE
-    // in positionToNodeNumber map
+    // Third, search nearby positions within SNAP_DISTANCE in positionToNodeNumber map
     for (auto& entry : positionToNodeNumber) {
       float ex = (float)entry.first.first;
       float ey = (float)entry.first.second;
@@ -291,7 +324,7 @@ class App {
       }
     }
 
-    // Also search in positionToWireCarryNodeNumber map for wire-carried nodes
+    // Finally, search in positionToWireCarryNodeNumber map for wire-carried nodes
     for (auto& entry : positionToWireCarryNodeNumber) {
       float ex = (float)entry.first.first;
       float ey = (float)entry.first.second;
