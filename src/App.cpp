@@ -339,6 +339,63 @@ class App {
   }
 
   /**
+   * Finds a wire-carried node near the given position (with SNAP tolerance)
+   * and returns the node number or -1 if none found.
+   */
+  int findWireCarryNodeNearby(ImVec2 position, float SNAP_DISTANCE = 20.0f) {
+    auto key = positionToKey(position);
+    auto it = positionToWireCarryNodeNumber.find(key);
+    if (it != positionToWireCarryNodeNumber.end()) return it->second;
+
+    // Nearby search
+    for (const auto &entry : positionToWireCarryNodeNumber) {
+      ImVec2 entryPos = ImVec2((float)entry.first.first,
+                               (float)entry.first.second);
+      float dx = entryPos.x - position.x;
+      float dy = entryPos.y - position.y;
+      float dist = sqrtf(dx * dx + dy * dy);
+      if (dist <= SNAP_DISTANCE) {
+        printf("Found wire-carried node %d at position (%.1f, %.1f) via nearby search (dist %.1f)\n",
+               entry.second, entryPos.x, entryPos.y, dist);
+        return entry.second;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Synchronize visual component node numbers from nearby wire-carried
+   * node positions. Updates VisualComponent.nodeA/nodeB, the
+   * componentNodeToNumber map, and positionToNodeNumber accordingly.
+   */
+  void syncComponentNodesFromWireCarry() {
+    for (int i = 0; i < (int)visualComponents.size(); ++i) {
+      VisualComponent &comp = visualComponents[i];
+      auto [nodeAPos, nodeBPos] = getComponentNodePositions(comp);
+
+      int wireNodeA = findWireCarryNodeNearby(nodeAPos);
+      if (wireNodeA != -1 && wireNodeA != comp.nodeA) {
+        printf("Sync: Component %s nodeA at (%.0f, %.0f) -> wire node %d (was %d)\n",
+               comp.name.c_str(), nodeAPos.x, nodeAPos.y, wireNodeA,
+               comp.nodeA);
+        comp.nodeA = wireNodeA;
+        componentNodeToNumber[{i, 0}] = wireNodeA;
+        storeNodeAtPosition(wireNodeA, nodeAPos);
+      }
+
+      int wireNodeB = findWireCarryNodeNearby(nodeBPos);
+      if (wireNodeB != -1 && wireNodeB != comp.nodeB) {
+        printf("Sync: Component %s nodeB at (%.0f, %.0f) -> wire node %d (was %d)\n",
+               comp.name.c_str(), nodeBPos.x, nodeBPos.y, wireNodeB,
+               comp.nodeB);
+        comp.nodeB = wireNodeB;
+        componentNodeToNumber[{i, 1}] = wireNodeB;
+        storeNodeAtPosition(wireNodeB, nodeBPos);
+      }
+    }
+  }
+
+  /**
    * Handles SFML window events (close, resize, etc.)
    * Also passes events to ImGui for UI interaction.
    * Window resize triggers canvas grid regeneration.
@@ -1376,6 +1433,48 @@ class App {
               createNodeConnection(
                   currentWire.startComponentIndex, currentWire.startNodeIndex,
                   currentWire.endComponentIndex, currentWire.endNodeIndex);
+
+              // After node merge, update wire's carried node number to the
+              // merged node
+              int mergedNodeNumber = getNodeNumber(
+                  currentWire.startComponentIndex, currentWire.startNodeIndex);
+              if (mergedNodeNumber != -1 &&
+                  mergedNodeNumber != currentWire.carriedNodeNumber) {
+                printf("Updating wire carried node from %d to merged node %d\n",
+                       currentWire.carriedNodeNumber, mergedNodeNumber);
+
+                // Update the wire in visualWires with the new node number
+                visualWires.back().carriedNodeNumber = mergedNodeNumber;
+
+                // Update positionToWireCarryNodeNumber entries with the new
+                // node number
+                ImVec2 wireStartPoint = currentWire.points.front();
+                ImVec2 wireEndPoint = currentWire.points.back();
+
+                // Remove old entries
+                auto wireStartKey = positionToKey(wireStartPoint);
+                auto wireEndKey = positionToKey(wireEndPoint);
+                if (positionToWireCarryNodeNumber.find(wireStartKey) !=
+                    positionToWireCarryNodeNumber.end()) {
+                  positionToWireCarryNodeNumber.erase(wireStartKey);
+                }
+                if (positionToWireCarryNodeNumber.find(wireEndKey) !=
+                    positionToWireCarryNodeNumber.end()) {
+                  positionToWireCarryNodeNumber.erase(wireEndKey);
+                }
+
+                // Store with new merged node number
+                storeWireCarryNodeAtPosition(mergedNodeNumber, wireStartPoint);
+                storeWireCarryNodeAtPosition(mergedNodeNumber, wireEndPoint);
+        printf(
+          "Updated both wire start (%.0f, %.0f) and end (%.0f, %.0f) "
+          "positions with merged node %d\n",
+          wireStartPoint.x, wireStartPoint.y, wireEndPoint.x,
+          wireEndPoint.y, mergedNodeNumber);
+        // After merging node networks, sync components and rebuild circuit
+        syncComponentNodesFromWireCarry();
+        updateCircuitComponentNodes();
+              }
             } else if (currentWire.startComponentIndex != -1 &&
                        currentWire.endComponentIndex == -1) {
               // Wire starts from component but doesn't end on component
@@ -1468,6 +1567,50 @@ class App {
           createNodeConnection(
               currentWire.startComponentIndex, currentWire.startNodeIndex,
               currentWire.endComponentIndex, currentWire.endNodeIndex);
+
+          // After node merge, update wire's carried node number to the merged
+          // node
+          int mergedNodeNumber = getNodeNumber(currentWire.startComponentIndex,
+                                               currentWire.startNodeIndex);
+          if (mergedNodeNumber != -1 &&
+              mergedNodeNumber != currentWire.carriedNodeNumber) {
+            printf(
+                "Updating wire carried node from %d to merged node %d "
+                "(mode exit)\n",
+                currentWire.carriedNodeNumber, mergedNodeNumber);
+
+            // Update the wire in visualWires with the new node number
+            visualWires.back().carriedNodeNumber = mergedNodeNumber;
+
+            // Update positionToWireCarryNodeNumber entries with the new node
+            // number
+            ImVec2 wireStartPoint = currentWire.points.front();
+            ImVec2 wireEndPoint = currentWire.points.back();
+
+            // Remove old entries
+            auto wireStartKey = positionToKey(wireStartPoint);
+            auto wireEndKey = positionToKey(wireEndPoint);
+            if (positionToWireCarryNodeNumber.find(wireStartKey) !=
+                positionToWireCarryNodeNumber.end()) {
+              positionToWireCarryNodeNumber.erase(wireStartKey);
+            }
+            if (positionToWireCarryNodeNumber.find(wireEndKey) !=
+                positionToWireCarryNodeNumber.end()) {
+              positionToWireCarryNodeNumber.erase(wireEndKey);
+            }
+
+            // Store with new merged node number
+            storeWireCarryNodeAtPosition(mergedNodeNumber, wireStartPoint);
+            storeWireCarryNodeAtPosition(mergedNodeNumber, wireEndPoint);
+            printf(
+                "Updated both wire start (%.0f, %.0f) and end (%.0f, %.0f) "
+                "positions with merged node %d (mode exit)\n",
+                wireStartPoint.x, wireStartPoint.y, wireEndPoint.x,
+                wireEndPoint.y, mergedNodeNumber);
+      // After merging node networks on mode exit, sync components and rebuild
+      syncComponentNodesFromWireCarry();
+      updateCircuitComponentNodes();
+          }
         } else if (currentWire.startComponentIndex != -1 &&
                    currentWire.endComponentIndex == -1) {
           // Wire starts from component but doesn't end on component
@@ -2062,6 +2205,39 @@ class App {
     std::sort(selectedWires.rbegin(), selectedWires.rend());
     for (int wireIndex : selectedWires) {
       if (wireIndex >= 0 && wireIndex < visualWires.size()) {
+        VisualWire& wire = visualWires[wireIndex];
+
+        // Remove wire-carried node positions from positionToWireCarryNodeNumber
+        if (wire.carriedNodeNumber >= 0) {
+          // Remove start position
+          if (!wire.points.empty()) {
+            ImVec2 wireStartPos = wire.points.front();
+            auto wireStartKey = positionToKey(wireStartPos);
+            if (positionToWireCarryNodeNumber.find(wireStartKey) !=
+                positionToWireCarryNodeNumber.end()) {
+              positionToWireCarryNodeNumber.erase(wireStartKey);
+              printf(
+                  "Removed wire start position (%.0f, %.0f) with node %d from "
+                  "positionToWireCarryNodeNumber\n",
+                  wireStartPos.x, wireStartPos.y, wire.carriedNodeNumber);
+            }
+          }
+
+          // Remove end position
+          if (wire.points.size() > 1) {
+            ImVec2 wireEndPos = wire.points.back();
+            auto wireEndKey = positionToKey(wireEndPos);
+            if (positionToWireCarryNodeNumber.find(wireEndKey) !=
+                positionToWireCarryNodeNumber.end()) {
+              positionToWireCarryNodeNumber.erase(wireEndKey);
+              printf(
+                  "Removed wire end position (%.0f, %.0f) with node %d from "
+                  "positionToWireCarryNodeNumber\n",
+                  wireEndPos.x, wireEndPos.y, wire.carriedNodeNumber);
+            }
+          }
+        }
+
         visualWires.erase(visualWires.begin() + wireIndex);
       }
     }
@@ -2071,8 +2247,31 @@ class App {
     std::sort(selectedComponents.rbegin(), selectedComponents.rend());
     for (int compIndex : selectedComponents) {
       if (compIndex >= 0 && compIndex < visualComponents.size()) {
+        VisualComponent& comp = visualComponents[compIndex];
+
+        // Remove position-to-node mappings for this component
+        auto [nodeAPos, nodeBPos] = getComponentNodePositions(comp);
+        auto nodeAPosKey = positionToKey(nodeAPos);
+        auto nodeBPosKey = positionToKey(nodeBPos);
+
+        if (positionToNodeNumber.find(nodeAPosKey) !=
+            positionToNodeNumber.end()) {
+          positionToNodeNumber.erase(nodeAPosKey);
+          printf(
+              "Removed nodeA position (%.0f, %.0f) from positionToNodeNumber\n",
+              nodeAPos.x, nodeAPos.y);
+        }
+
+        if (positionToNodeNumber.find(nodeBPosKey) !=
+            positionToNodeNumber.end()) {
+          positionToNodeNumber.erase(nodeBPosKey);
+          printf(
+              "Removed nodeB position (%.0f, %.0f) from positionToNodeNumber\n",
+              nodeBPos.x, nodeBPos.y);
+        }
+
         // Remove corresponding SFML sprite before deleting the component
-        const std::string& componentName = visualComponents[compIndex].name;
+        const std::string& componentName = comp.name;
         auto spriteIter = componentSprites.find(componentName);
         if (spriteIter != componentSprites.end()) {
           componentSprites.erase(spriteIter);
@@ -2089,6 +2288,12 @@ class App {
     // Clean up any orphaned sprites (additional safety measure)
     cleanupOrphanedSprites();
 
+  // Rebuild the circuit to reflect deleted components
+  updateAllComponentNodeValues();
+  // Sync any components that may align with wire-carried nodes, then rebuild
+  syncComponentNodesFromWireCarry();
+  updateCircuitComponentNodes();
+
     // Clear selections after deletion
     clearAllSelections();
     selectedComponentIndex = -1;
@@ -2096,8 +2301,8 @@ class App {
     isSelecting = false;
 
     // Optional: Print deletion feedback to console for debugging
-    // printf("Deleted %d components and %d wires\n", deletedComponents,
-    // deletedWires);
+    printf("Deleted %d components and %d wires\n", deletedComponents,
+           deletedWires);
   }
 
   /**
@@ -2322,6 +2527,8 @@ class App {
                   comp.name.c_str(), nodeAPos.x, nodeAPos.y, carriedNodeAtA,
                   comp.nodeA, carriedNodeAtA);
               comp.nodeA = carriedNodeAtA;
+              // Update the componentNodeToNumber map
+              componentNodeToNumber[{compIndex, 0}] = carriedNodeAtA;
             }
 
             // Check if nodeB matches any wire-carried node position
@@ -2334,6 +2541,8 @@ class App {
                   comp.name.c_str(), nodeBPos.x, nodeBPos.y, carriedNodeAtB,
                   comp.nodeB, carriedNodeAtB);
               comp.nodeB = carriedNodeAtB;
+              // Update the componentNodeToNumber map
+              componentNodeToNumber[{compIndex, 1}] = carriedNodeAtB;
             }
 
             // Store updated positions in map
@@ -2343,6 +2552,10 @@ class App {
                    comp.name.c_str());
           }
         }
+
+  // Sync updated component node numbers from wire-carried positions
+  syncComponentNodesFromWireCarry();
+  updateCircuitComponentNodes();
 
         // Update wire-carried node positions for all moved wires
         for (int wireIndex : selectedWires) {
@@ -3030,8 +3243,10 @@ class App {
       // Add component to circuit with current nodes and values
       if (visualComp.type == "resistor") {
         circuit.addResistor(visualComp.name, visualComp.value, nodeA, nodeB);
+
         printf("Rebuilt resistor %s: nodes [%d,%d] value %.6f\n",
                visualComp.name.c_str(), nodeA, nodeB, visualComp.value);
+
       } else if (visualComp.type == "inductor") {
         circuit.addInductor(visualComp.name, visualComp.value, nodeA, nodeB);
         printf("Rebuilt inductor %s: nodes [%d,%d] value %.6f\n",
