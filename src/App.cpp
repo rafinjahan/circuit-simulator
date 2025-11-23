@@ -901,14 +901,7 @@ class App {
       ImGui::OpenPopup("SettingsPopup");
     }
     if (ImGui::BeginPopup("SettingsPopup")) {
-      // Measurement settings
-      ImGui::Text("Measurements:");
-      ImGui::MenuItem("RMS", nullptr, &measureRMS);
-      ImGui::MenuItem("Mean", nullptr, &measureMean);
-      ImGui::MenuItem("Max", nullptr, &measureMax);
-      ImGui::MenuItem("Min", nullptr, &measureMin);
       ImGui::MenuItem("Show Graph", nullptr, &showGraph);
-
       ImGui::EndPopup();
     }
 
@@ -1642,9 +1635,9 @@ class App {
   void renderCanvas() {
     // Set canvas container window position and size (no component bar, starts
     // from left edge)
-    ImVec2 canvasWindowPos = ImVec2(0, ImGui::GetFrameHeight() + 50);
+    ImVec2 canvasWindowPos = ImVec2(0, ImGui::GetFrameHeight() + 65);
     ImVec2 canvasWindowSize =
-        ImVec2(windowSize.x - 200, windowSize.y - ImGui::GetFrameHeight() - 50);
+        ImVec2(windowSize.x - 200, windowSize.y - ImGui::GetFrameHeight() - 65);
 
     ImGui::SetNextWindowPos(canvasWindowPos);
     ImGui::SetNextWindowSize(canvasWindowSize);
@@ -2358,19 +2351,22 @@ class App {
    */
   void renderMeasurements() {
     ImGui::SetNextWindowPos(
-        ImVec2(windowSize.x - 200, ImGui::GetFrameHeight() + 50));
+        ImVec2(windowSize.x - 200, ImGui::GetFrameHeight() + 65));
     ImGui::SetNextWindowSize(
-        ImVec2(200, windowSize.y - ImGui::GetFrameHeight() - 50));
-    ImGui::Begin("Measurements", nullptr, ImGuiWindowFlags_NoMove);
+        ImVec2(200, windowSize.y - ImGui::GetFrameHeight() - 65));
+    ImGui::Begin("##Measurements", nullptr,
+                 ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar);
 
     int num_nodes = circuit.getNodeCount();
     if (solution_.size() >= num_nodes) {
+      ImGui::Text("Node Voltages");
       for (int i = 0; i < num_nodes; ++i) {
         if (solution_(i) == 0.0) continue;
         ImGui::Text("Node V_%d: %.2f V", (i + 1), solution_(i));
       }
 
       // voltage source currents
+      ImGui::Text("Volt.Src Currents");
       std::vector<std::string> current_names;
       for (const auto& comp : circuit.getComponents()) {
         if (dynamic_cast<VoltageSource*>(comp.get()) ||
@@ -2387,8 +2383,6 @@ class App {
         }
       }
 
-      ImGui::Separator();
-
       /**
        * Display calculated currents for all passive components (resistors,
        * inductors, capacitors) in the results/measurements panel. This allows
@@ -2397,6 +2391,8 @@ class App {
        * voltage and current sources, computes current using Ohm's law, and
        * shows the result.
        */
+      ImGui::Separator();
+      ImGui::Text("Component Currents");
       for (const auto& comp : circuit.getComponents()) {
         // Only print for non-voltage/current sources
         std::string name = comp->getName();
@@ -2418,12 +2414,6 @@ class App {
       ImGui::Text("No simulation data.");
       ImGui::Separator();
       ImGui::Text("No node voltages found.");
-    }
-
-    // Graph Display Placeholder
-    ImGui::Separator();
-    if (showGraph) {
-      ImGui::Text("Graph display not implemented");
     }
 
     // Circuit Netlist Display
@@ -2451,7 +2441,6 @@ class App {
         }
       }
 
-      ImGui::Separator();
     } else {
       ImGui::Text("No circuit components built yet");
     }
