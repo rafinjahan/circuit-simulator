@@ -4881,6 +4881,34 @@ class App {
         const ImVec2& screenPoint = screenPoints[pointIndex];
         drawList->AddCircleFilled(screenPoint, pointSize, pointColor);
       }
+
+      // Display wire's carried node number at the middle of the wire
+      if (wire.carriedNodeNumber >= 0 && screenPoints.size() >= 2) {
+        // Calculate midpoint of the wire for label placement
+        ImVec2 midpoint = screenPoints[screenPoints.size() / 2];
+
+        // Format the node number label
+        char nodeLabel[32];
+        snprintf(nodeLabel, sizeof(nodeLabel), "Node %d",
+                 wire.carriedNodeNumber);
+
+        // Draw text label with background for readability
+        ImVec2 textSize = ImGui::GetFont()->CalcTextSizeA(
+            ImGui::GetFontSize(), FLT_MAX, 0.0f, nodeLabel);
+        ImVec2 labelPos = ImVec2(midpoint.x - textSize.x / 2,
+                                 midpoint.y - ImGui::GetFontSize() - 5);
+
+        // Draw background rectangle
+        ImVec2 bgMin = ImVec2(labelPos.x - 3, labelPos.y - 2);
+        ImVec2 bgMax =
+            ImVec2(labelPos.x + textSize.x + 3, labelPos.y + textSize.y + 2);
+        drawList->AddRectFilled(bgMin, bgMax,
+                                IM_COL32(0, 0, 0, 180));  // Dark background
+
+        // Draw text
+        ImU32 textColor = IM_COL32(255, 255, 255, 255);  // White text
+        drawList->AddText(labelPos, textColor, nodeLabel);
+      }
     }
   }
 
