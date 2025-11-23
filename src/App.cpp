@@ -2419,6 +2419,7 @@ class App {
     // Circuit Netlist Display
     ImGui::Separator();
     ImGui::Text("Circuit Netlist");
+    ImGui::Text("(GND node is 0)");
 
     const auto& components = circuit.getComponents();
 
