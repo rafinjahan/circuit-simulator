@@ -109,7 +109,7 @@ class App {
     int endComponentIndex = -1;
     int endNodeIndex = -1;
     int carriedNodeNumber = -1;  // Node number carried by this wire
-    ImU32 color = IM_COL32(255, 0, 0, 255);
+    ImU32 color = IM_COL32(0, 51, 153, 255);
     float thickness = 2.0f;
   };
   std::vector<VisualWire> visualWires;
@@ -926,7 +926,7 @@ class App {
     }
 
     ImGui::SameLine();
-    if (ImGui::Button("Run", ImVec2(buttonWidth, buttonHeight))) {
+    if (ImGui::Button("DC Analyze", ImVec2(buttonWidth, buttonHeight))) {
       // Check if circuit has components before running
       if (circuit.getComponents().empty()) {
         printf(
@@ -964,8 +964,31 @@ class App {
     }
 
     ImGui::SameLine();
-    if (ImGui::Button("Zoom In", ImVec2(buttonWidth, buttonHeight))) {
-      // ...
+    if (ImGui::Button("Clear", ImVec2(buttonWidth, buttonHeight))) {
+      // Clear all visual components
+      visualComponents.clear();
+      visualWires.clear();
+      selectedComponents.clear();
+      selectedWires.clear();
+      selectedComponentIndex = -1;
+
+      // Clear all node connections and mappings
+      nodeConnections.clear();
+      componentNodeToNumber.clear();
+      positionToNodeNumber.clear();
+      positionToWireCarryNodeNumber.clear();
+      nextNodeNumber = 1;
+
+      // Clear the circuit
+      circuit = Circuit();
+
+      // Clear sprites
+      componentSprites.clear();
+
+      // Clear file reference
+      currentFilename = "";
+
+      printf("Canvas cleared - fresh start\n");
     }
 
     ImGui::SameLine();
@@ -1010,10 +1033,10 @@ class App {
         {"resistor", "Resistor", true, "ResistorPopup"},
         {"inductor", "Inductor", true, "InductorPopup"},
         {"capacitor", "Capacitor", true, "CapacitorPopup"},
-        {"wire", "W", false, ""},  // Wire uses text button only
         {"voltage_source", "Voltage\nSource", true, "VoltagePopup"},
         {"current_source", "Current\nSource", true, "CurrentPopup"},
-        {"ground", "GND", false, "GNDPopup"}};
+        {"ground", "GND", false, "GNDPopup"},
+        {"wire", "W", false, ""}};  // Wire uses text button only};
 
     for (size_t i = 0; i < components.size(); ++i) {
       const auto& c = components[i];
