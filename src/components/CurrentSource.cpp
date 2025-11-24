@@ -13,4 +13,9 @@ void CurrentSource::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const {
 }
 
 void CurrentSource::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z,
-                            double omega) const {}
+                            double /*omega*/) const {
+  // Constant DC current source has zero AC small-signal value.
+  // No contribution to A or z in AC analysis.
+  (void)A;
+  (void)z;
+}

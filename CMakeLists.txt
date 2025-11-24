@@ -39,6 +39,27 @@ set(SFML_BUILD_TEST_SUITE OFF CACHE BOOL "" FORCE)
 
 FetchContent_MakeAvailable(SFML2)
 
+# --- ImPlot Setup (via FetchContent) ---
+FetchContent_Declare(
+  implot
+  GIT_REPOSITORY https://github.com/epezent/implot.git
+  GIT_TAG v0.16
+)
+FetchContent_MakeAvailable(implot)
+
+# Create ImPlot library from fetched content
+set(IMPLOT_SOURCES
+    ${implot_SOURCE_DIR}/implot.cpp
+    ${implot_SOURCE_DIR}/implot_demo.cpp
+    ${implot_SOURCE_DIR}/implot_items.cpp
+)
+
+add_library(implot STATIC ${IMPLOT_SOURCES})
+target_include_directories(implot PUBLIC 
+    ${implot_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/libs/imgui
+)
+
 # --- OpenGL (needed by ImGui-SFML on macOS/arm64) ---
 find_package(OpenGL REQUIRED)
 
@@ -67,9 +88,11 @@ add_library(ImGui-SFML STATIC
 target_include_directories(ImGui-SFML PUBLIC
     ${IMGUI_DIR}
     ${IMGUI_SFML_DIR}
+    ${implot_SOURCE_DIR}
 )
 
 target_link_libraries(ImGui-SFML PUBLIC
+    implot
     sfml-graphics
     sfml-window
     sfml-system
@@ -95,6 +118,7 @@ set(PROJECT_SOURCES
     src/components/Inductor.cpp
     src/components/VoltageSource.cpp
     src/components/CurrentSource.cpp
+    src/components/ACVoltageSource.cpp
 )
 
 # --- Executable Target ---
@@ -141,6 +165,7 @@ set(TEST_COMMON_SOURCES
     src/components/Inductor.cpp
     src/components/VoltageSource.cpp
     src/components/CurrentSource.cpp
+    src/components/ACVoltageSource.cpp
 )
 
 # Single test executable with all tests

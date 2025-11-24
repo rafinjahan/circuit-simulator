@@ -1,4 +1,6 @@
 #pragma once
+#include <complex>
+#include <stdexcept>
 
 #include "Component.hpp"
 
@@ -14,9 +16,8 @@ class Inductor : public Component {
   // Like a voltage source, an inductor's current is an unknown variable.
   void setCurrentIndex(int index) { _current_idx = index; }
   int getCurrentIndex() const { return _current_idx; }
-  double getInductance() const { return _inductance; }
 
  private:
-  double _inductance;
   int _current_idx = -1;
+  // Value is stored in base class _value
 };

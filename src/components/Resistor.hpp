@@ -1,5 +1,7 @@
 #pragma once
 
+#include <complex>
+
 #include "Component.hpp"
 
 class Resistor : public Component {
@@ -9,7 +11,7 @@ class Resistor : public Component {
 
   void stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const override;
   void stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z,
-               double omega) const override;
+               double /*omega*/) const override;
 
  private:
   // Value is stored in base class _value

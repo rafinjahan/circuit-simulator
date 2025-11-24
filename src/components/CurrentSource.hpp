@@ -1,5 +1,7 @@
 #pragma once
 
+#include <complex>
+
 #include "Component.hpp"
 
 class CurrentSource : public Component {
@@ -12,8 +14,6 @@ class CurrentSource : public Component {
   void stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const override;
   void stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z,
                double omega) const override;
-
-  // double getCurrent() const { return _current; }
 
  private:
   // double _current;

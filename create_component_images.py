@@ -235,6 +235,70 @@ def create_current_source_image(size=(0, 0)):
 
     return img
 
+def create_ac_voltage_source_image(size=(0, 0)):
+    """Create an AC voltage source symbol (circle with sine wave)"""
+    scale = 4  # draw at 4× size for smoothness
+    big_size = (size[0] * scale, size[1] * scale)
+    
+    img = Image.new('RGBA', big_size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+
+    y_center = big_size[1] // 2
+    line_width = 16 * scale  # scale line width for consistency
+
+    # Connection leads - extend to very edge of image
+    center_x = big_size[0] // 2
+    center_y = y_center
+    radius = (big_size[1] // 3)  # Use height to determine circle size for proper aspect ratio
+
+    color = (0, 51, 153, 255)
+
+    # Draw connection leads - from image border to circle edges
+    draw.line([(0, y_center), (center_x - radius, y_center)], fill=color, width=line_width)
+    draw.line([(center_x + radius, y_center), (big_size[0], y_center)], fill=color, width=line_width)
+
+    # Draw circle
+    bbox = [center_x - radius, center_y - radius, center_x + radius, center_y + radius]
+    draw.ellipse(bbox, outline=color, width=line_width)
+
+    # Draw sine wave inside circle - 1 complete cycle, oriented vertically
+    wave_height = radius - 40 * scale
+    wave_width = 50 * scale
+    wave_points = []
+    
+    # Generate sine wave points (1 complete cycle, vertical orientation)
+    import math
+    for i in range(0, int(wave_height * 2)):
+        y = center_y - wave_height + i
+        # 1 complete cycle of sine wave (2*pi)
+        x = center_x + wave_width * math.sin(2 * math.pi * i / (wave_height * 2))
+        wave_points.append((x, y))
+    
+    # Draw sine wave
+    if len(wave_points) > 1:
+        for i in range(len(wave_points) - 1):
+            draw.line([wave_points[i], wave_points[i + 1]], fill=color, width=line_width - 8)
+
+    # Draw + symbol on the left (outside circle)
+    plus_size = 28 * scale
+    plus_x = center_x - radius - 80 * scale
+    plus_y = center_y - 60 * scale  # Offset upward from horizontal center
+    # Horizontal line of +
+    draw.line([(plus_x - plus_size, plus_y), (plus_x + plus_size, plus_y)], fill=color, width=line_width - 8)
+    # Vertical line of +
+    draw.line([(plus_x, plus_y - plus_size), (plus_x, plus_y + plus_size)], fill=color, width=line_width - 8)
+
+    # Draw - symbol on the right (outside circle)
+    minus_x = center_x + radius + 80 * scale
+    minus_y = center_y - 60 * scale  # Same offset as +, both in line
+    # Horizontal line of -
+    draw.line([(minus_x - plus_size, minus_y), (minus_x + plus_size, minus_y)], fill=color, width=line_width - 8)
+
+    # Downsample smoothly to target size
+    img = img.resize(size, Image.LANCZOS)
+
+    return img
+
 def create_ground_image(size=(0, 0)):
     """Create a ground symbol (triangle with lines)"""
     scale = 4  # draw at 4× size for smoothness
@@ -341,6 +405,7 @@ def main():
         "capacitor": (create_capacitor_image, (800, 500)),  # Match 80x50 aspect ratio (1.6:1)
         "inductor": (create_inductor_image, (800, 500)),    # Match 80x50 aspect ratio (1.6:1)
         "voltage_source": (create_voltage_source_image, (800, 500)),  # Match 100x60 aspect ratio
+        "ac_voltage_source": (create_ac_voltage_source_image, (800, 500)),  # AC voltage source
         "current_source": (create_current_source_image, (1000, 600)),  # Match 100x60 aspect ratio
         "ground": (create_ground_image, (300, 400)),  # Match 100x60 aspect ratio
         "wire": (create_wire_image, (800, 500))

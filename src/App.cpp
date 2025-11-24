@@ -13,6 +13,7 @@
 #include "imgui-SFML.h"
 #include "imgui.h"
 #include "imgui_internal.h"
+#include "implot.h"
 
 /**
  * Main Application Class for Circuit Simulator
@@ -79,6 +80,7 @@ class App {
  private:
   std::map<Component*, ImVec2> componentPositions;
   Eigen::VectorXd solution_;
+  Eigen::VectorXcd acSolution_;
   sf::RenderWindow window;
   sf::Clock deltaClock;
   bool isFullScreen;
@@ -87,6 +89,8 @@ class App {
   bool measureRMS;
   bool measureMean;
   bool measureMax;
+  bool isDCMode = false;  // Flag for DC analysis mode
+  bool isACMode = false;  // Flag for AC analysis mode
   bool measureMin;
   bool showGraph;
   bool wireMode;
@@ -232,6 +236,7 @@ class App {
         return ImVec2(-25, -45);
       }
     } else if (componentType == "voltage_source" ||
+               componentType == "ac_voltage_source" ||
                componentType == "current_source" || componentType == "ground") {
       return ImVec2(-80, -10);
     }
@@ -910,19 +915,19 @@ class App {
       // Load a simple test circuit for quick testing
       const std::string testNetlist = R"(
       * Simple Test Circuit - Voltage Divider
-      V1 1 0 4
-      V2 3 4 6
-      R1 1 4 1
-      R2 4 0 4
-      R3 3 0 2
-      I1 1 4 1
+      VAC 3 0 1      
+      R2 3 2 1000
+      R1 1 0 1000
+      C1 1 0 1u
+      C2 2 1 10u
+      L1 1 0 1m
       )";
       circuit.parseNetlist(testNetlist);
       printf("Test circuit loaded: V1=10V, R1=1kΩ, R2=2kΩ\n");
     }
 
     ImGui::SameLine();
-    if (ImGui::Button("DC Analyze", ImVec2(buttonWidth, buttonHeight))) {
+    if (ImGui::Button("Run DC", ImVec2(buttonWidth, buttonHeight))) {
       // Check if circuit has components before running
       if (circuit.getComponents().empty()) {
         printf(
@@ -930,6 +935,9 @@ class App {
             "components via GUI.\n");
         return;
       }
+
+      isDCMode = true;   // Set DC flag
+      isACMode = false;  // Clear AC flag
 
       solution_ = MNASolver::solveDC(circuit);
 
@@ -950,6 +958,58 @@ class App {
             vA = solution_(comNodeA - 1);
           if (comNodeB > 0 && comNodeB <= solution_.size())
             vB = solution_(comNodeB - 1);
+          double compCurrent = 0.0;
+          if (comp->getValue() != 0.0) {
+            compCurrent = (vA - vB) / comp->getValue();
+          }
+          ImGui::Text("%s_I_rmsxx: %.4f A", name.c_str(), compCurrent);
+        }
+      }
+    }
+
+    ImGui::SameLine();
+    if (ImGui::Button("Run AC", ImVec2(buttonWidth, buttonHeight))) {
+      // Check if circuit has components before running
+      if (circuit.getComponents().empty()) {
+        printf(
+            "ERROR: No components in circuit! Use 'Load Test' or add "
+            "components via GUI.\n");
+        return;
+      }
+
+      isDCMode = false;  // Clear DC flag
+      isACMode = true;   // Set AC flag
+
+      // CONSTANT FREQUENCY FOR AC ANALYSIS
+      double f = 50.0;
+      // M_PI = 3.141592653589793 in cmath header
+      double omega = 2.0 * M_PI * f;
+
+      acSolution_ = MNASolver::solveAC(circuit, omega);
+
+      /**
+       * Display calculated currents for all passive components (resistors,
+       * inductors, capacitors) immediately after running the simulation.
+       * This provides instant feedback in the toolbar area. Skips voltage
+       * and current sources, computes current using Ohm's law, and shows
+       * the result.
+       */
+      for (const auto& comp : circuit.getComponents()) {
+        // Only print for non-voltage/current sources
+        std::string name = comp->getName();
+        if (!name.empty() && name[0] != 'V' && name[0] != 'I') {
+          int comNodeA = comp->getNodes()[0];
+          int comNodeB = comp->getNodes()[1];
+
+          std::complex<double> solu_A = solution_(comNodeA - 1);
+          std::complex<double> solu_B = solution_(comNodeB - 1);
+          // RMS magnitude
+          double magA = std::abs(solu_A) / std::sqrt(2.0);
+          double magB = std::abs(solu_B) / std::sqrt(2.0);
+
+          double vA = (comNodeA > 0) ? magA : 0.0;
+          double vB = (comNodeB > 0) ? magB : 0.0;
+
           double compCurrent = 0.0;
           if (comp->getValue() != 0.0) {
             compCurrent = (vA - vB) / comp->getValue();
@@ -1030,6 +1090,7 @@ class App {
         {"inductor", "Inductor", true, "InductorPopup"},
         {"capacitor", "Capacitor", true, "CapacitorPopup"},
         {"voltage_source", "Voltage\nSource", true, "VoltagePopup"},
+        {"ac_voltage_source", "AC Voltage\nSource", true, "ACVoltagePopup"},
         {"current_source", "Current\nSource", true, "CurrentPopup"},
         {"ground", "GND", false, "GNDPopup"},
         {"wire", "W", false, ""}};  // Wire uses text button only};
@@ -1386,7 +1447,7 @@ class App {
         }
       }
       if (lastVoltageCount != voltageCount) {
-        snprintf(name, sizeof(name), "V%d", voltageCount + 1);
+        snprintf(name, sizeof(name), "VDC%d", voltageCount + 1);
         lastVoltageCount = voltageCount;
       }
 
@@ -1470,8 +1531,105 @@ class App {
       ImGui::EndPopup();
     }
 
+    if (ImGui::BeginPopup("ACVoltagePopup")) {
+      ImGui::Text("Add AC Voltage Source");
+      static char name[32] = "";
+      static int nodeA = 0, nodeB = 0;
+      static float value = 230.0f;
+      static int lastACVoltageCount = -1;
+
+      int acVoltageCount = 0;
+      for (const auto& comp : visualComponents) {
+        if (comp.type == "ac_voltage_source") {
+          int num = atoi(comp.name.c_str() + 2);  // Skip "VAC" prefix
+          if (num > acVoltageCount) acVoltageCount = num;
+        }
+      }
+      if (lastACVoltageCount != acVoltageCount) {
+        snprintf(name, sizeof(name), "VAC%d", acVoltageCount + 1);
+        lastACVoltageCount = acVoltageCount;
+      }
+
+      ImGui::InputText("Name", name, 32);
+      // Force name to uppercase
+      for (int i = 0; name[i] != '\0'; ++i) {
+        name[i] = toupper(name[i]);
+      }
+
+      ImGui::InputFloat("Peak (V)", &value);
+
+      ImGui::Text("Default:");
+      ImGui::Text("DC offset = 0.0V");
+      ImGui::Text("Frequency = 50Hz");
+
+      if (ImGui::Button("Add")) {
+        printf("Created visual AC voltage source %s with amplitude %.6f\n",
+               name, value);
+
+        ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
+        int snapX = ((int)(canvasCenter.x + gridSpacing / 2) / gridSpacing) *
+                    gridSpacing;
+        int snapY = ((int)(canvasCenter.y + gridSpacing / 2) / gridSpacing) *
+                    gridSpacing;
+        ImVec2 gridCenter = ImVec2(snapX, snapY);
+        VisualComponent acVoltageSource(name, "ac_voltage_source", gridCenter);
+        acVoltageSource.value = value;
+
+        auto [nodeAPos, nodeBPos] = getComponentNodePositions(acVoltageSource);
+
+        int nodeAFromWire = getWireCarryNodeAtPosition(nodeAPos);
+        int nodeBFromWire = getWireCarryNodeAtPosition(nodeBPos);
+
+        if (nodeAFromWire != -1) {
+          printf(
+              "ACVoltageSource %s nodeA at (%.0f, %.0f) - found existing wire "
+              "node %d\n",
+              name, nodeAPos.x, nodeAPos.y, nodeAFromWire);
+        }
+        if (nodeBFromWire != -1) {
+          printf(
+              "ACVoltageSource %s nodeB at (%.0f, %.0f) - found existing wire "
+              "node %d\n",
+              name, nodeBPos.x, nodeBPos.y, nodeBFromWire);
+        }
+
+        acVoltageSource.nodeA =
+            (nodeAFromWire != -1) ? nodeAFromWire : nextNodeNumber++;
+        acVoltageSource.nodeB =
+            (nodeBFromWire != -1) ? nodeBFromWire : nextNodeNumber++;
+
+        printf(
+            "ACVoltageSource %s assigned nodeA=%d, nodeB=%d (from wire: %d, "
+            "%d)\n",
+            name, acVoltageSource.nodeA, acVoltageSource.nodeB, nodeAFromWire,
+            nodeBFromWire);
+
+        acVoltageSource.color = IM_COL32(220, 100, 60, 255);
+        acVoltageSource.size = ImVec2(90, 60);
+        acVoltageSource.rotation = 90.0f;
+        acVoltageSource.labelOffset = getDefaultLabelOffset(
+            "ac_voltage_source", acVoltageSource.rotation);
+        visualComponents.push_back(acVoltageSource);
+
+        int compIdx = visualComponents.size() - 1;
+        VisualComponent& comp = visualComponents[compIdx];
+
+        storeNodeAtPosition(comp.nodeA, nodeAPos);
+        storeNodeAtPosition(comp.nodeB, nodeBPos);
+
+        initializeComponentNodes(compIdx);
+
+        ImGui::CloseCurrentPopup();
+      }
+      ImGui::SameLine();
+      if (ImGui::Button("Cancel")) {
+        ImGui::CloseCurrentPopup();
+      }
+      ImGui::EndPopup();
+    }
+
     if (ImGui::BeginPopup("CurrentPopup")) {
-      ImGui::Text("Add Current Source");
+      ImGui::Text("Add Const. DC Current Source");
       static char name[32] = "";
       static int nodeA = 0, nodeB = 0;
       static float value = 1.0f;
@@ -1485,7 +1643,7 @@ class App {
         }
       }
       if (lastCurrentCount != currentCount) {
-        snprintf(name, sizeof(name), "I%d", currentCount + 1);
+        snprintf(name, sizeof(name), "IDC%d", currentCount + 1);
         lastCurrentCount = currentCount;
       }
 
@@ -2360,65 +2518,198 @@ class App {
     ImGui::Begin("##Measurements", nullptr,
                  ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar);
 
-    int num_nodes = circuit.getNodeCount();
-    if (solution_.size() >= num_nodes) {
-      ImGui::Text("Node Voltages");
-      for (int i = 0; i < num_nodes; ++i) {
-        if (solution_(i) == 0.0) continue;
-        ImGui::Text("Node V_%d: %.2f V", (i + 1), solution_(i));
-      }
-
-      // voltage source currents
-      ImGui::Text("Volt.Src Currents");
-      std::vector<std::string> current_names;
-      for (const auto& comp : circuit.getComponents()) {
-        if (dynamic_cast<VoltageSource*>(comp.get()) ||
-            dynamic_cast<Inductor*>(comp.get())) {
-          current_names.push_back(comp->getName());  // e.g. "V4", "V5"
+    // DC Analysis Results
+    if (isDCMode) {
+      int num_nodes = circuit.getNodeCount();
+      if (solution_.size() >= num_nodes) {
+        ImGui::Text("Node Voltages");
+        for (int i = 0; i < num_nodes; ++i) {
+          if (solution_(i) == 0.0) continue;
+          ImGui::Text("Node V_%d: %.2f V", (i + 1), solution_(i));
         }
-      }
 
-      int current_idx_offset = num_nodes;
-      for (size_t i = 0; i < current_names.size(); ++i) {
-        int idx = current_idx_offset + static_cast<int>(i);
-        if (idx < solution_.size()) {
-          ImGui::Text("I_%s: %.4f A",
-                      current_names[i].c_str(),  // use the name here
-                      solution_(idx));
-        }
-      }
-
-      /**
-       * Display calculated currents for all passive components (resistors,
-       * inductors, capacitors) in the results/measurements panel. This allows
-       * users to review the current through each passive component after
-       * simulation, regardless of when the simulation was last run. Skips
-       * voltage and current sources, computes current using Ohm's law, and
-       * shows the result.
-       */
-      ImGui::Separator();
-      ImGui::Text("Passive Comp. Currents");
-      for (const auto& comp : circuit.getComponents()) {
-        // Only print for non-voltage/current sources
-        std::string name = comp->getName();
-        if (!name.empty() && name[0] != 'V' && name[0] != 'I') {
-          int comNodeA = comp->getNodes()[0];
-          int comNodeB = comp->getNodes()[1];
-
-          double vA = (comNodeA > 0) ? solution_(comNodeA - 1) : 0.0;
-          double vB = (comNodeB > 0) ? solution_(comNodeB - 1) : 0.0;
-
-          double compCurrent = 0.0;
-          if (comp->getValue() != 0.0) {
-            compCurrent = (vA - vB) / comp->getValue();
+        // voltage source currents
+        ImGui::Text("Volt.Src Currents");
+        std::vector<std::string> current_names;
+        for (const auto& comp : circuit.getComponents()) {
+          if (dynamic_cast<VoltageSource*>(comp.get()) ||
+              dynamic_cast<ACVoltageSource*>(comp.get())) {
+            current_names.push_back(comp->getName());  // e.g. "V4", "V5"
           }
-          ImGui::Text("%s_I_rms: %.4f A", name.c_str(), compCurrent);
         }
+
+        int current_idx_offset = num_nodes;
+        for (size_t i = 0; i < current_names.size(); ++i) {
+          int idx = current_idx_offset + static_cast<int>(i);
+          if (idx < solution_.size()) {
+            ImGui::Text("I_%s: %.4f A", current_names[i].c_str(),
+                        solution_(idx));
+          }
+        }
+
+        /**
+         * Display calculated currents for all passive components (resistors,
+         * inductors, capacitors) in the results/measurements panel. This allows
+         * users to review the current through each passive component after
+         * simulation, regardless of when the simulation was last run. Skips
+         * voltage and current sources, computes current using Ohm's law, and
+         * shows the result.
+         */
+        ImGui::Separator();
+        ImGui::Text("Passive Comp. Currents");
+        for (const auto& comp : circuit.getComponents()) {
+          // Only print for non-voltage/current sources
+          std::string name = comp->getName();
+          if (!name.empty() && name[0] != 'V' && name[0] != 'I') {
+            int comNodeA = comp->getNodes()[0];
+            int comNodeB = comp->getNodes()[1];
+
+            double vA = (comNodeA > 0) ? solution_(comNodeA - 1) : 0.0;
+            double vB = (comNodeB > 0) ? solution_(comNodeB - 1) : 0.0;
+
+            double compCurrent = 0.0;
+            if (comp->getValue() != 0.0) {
+              compCurrent = (vA - vB) / comp->getValue();
+            }
+            ImGui::Text("%s_I_rms: %.4f A", name.c_str(), compCurrent);
+          }
+        }
+      }
+
+    } else if (isACMode) {
+      int num_nodes = circuit.getNodeCount();
+      if (solution_.size() >= num_nodes) {
+        ImGui::Text("Node Voltages (RMS)");
+        for (int i = 0; i < num_nodes; ++i) {
+          std::complex<double> Vnode = solution_(i);
+          // RMS magnitude
+          double Vrms = std::abs(Vnode) / std::sqrt(2.0);
+          if (Vrms == 0.0) continue;
+
+          ImGui::Text("Node V_%d: %.2f V", (i + 1), Vrms);
+        }
+
+        // voltage source currents
+        ImGui::Text("Volt.Src Currents (RMS)");
+        std::vector<std::string> current_names;
+        for (const auto& comp : circuit.getComponents()) {
+          if (dynamic_cast<VoltageSource*>(comp.get()) ||
+              dynamic_cast<ACVoltageSource*>(comp.get())) {
+            current_names.push_back(comp->getName());  // e.g. "V4", "V5"
+          }
+        }
+
+        int current_idx_offset = num_nodes;
+        for (size_t i = 0; i < current_names.size(); ++i) {
+          int idx = current_idx_offset + static_cast<int>(i);
+          std::complex<double> Isrc = solution_(idx);
+          // RMS magnitude
+          double Isrc_rms = std::abs(Isrc) / std::sqrt(2.0);
+          if (idx < solution_.size()) {
+            ImGui::Text("I_%s: %.4f A", current_names[i].c_str(), Isrc_rms);
+          }
+        }
+
+        ImGui::Separator();
+        ImGui::Text("Graph:");
+        if (showGraph) {
+          // ===========================
+          // ImPlot time-domain waveform
+          // ===========================
+          {
+            // Choose node to plot (1-based index)
+            static int nodeToPlot = 1;
+            ImGui::SliderInt("Node index", &nodeToPlot, 1, num_nodes);
+
+            // AC frequency and time window controls
+            static float freqHz = 50.0f;
+            static float t0 = 0.0f;       // start time (s)
+            static float periods = 2.0f;  // number of periods to show
+            static int samples = 400;     // number of samples
+
+            ImGui::InputFloat("Frequency (Hz)", &freqHz);
+            ImGui::InputFloat("Start time t0 (s)", &t0);
+            ImGui::InputFloat("Periods", &periods);
+            ImGui::InputInt("Samples", &samples);
+
+            if (freqHz <= 0.0f) freqHz = 50.0f;
+            if (periods <= 0.0f) periods = 1.0f;
+            if (samples < 16) samples = 16;
+
+            int idx_node = nodeToPlot - 1;
+            if (idx_node >= 0 && idx_node < num_nodes) {
+              double f = static_cast<double>(freqHz);
+              double omega = 2.0 * M_PI * f;
+              double T = 1.0 / f;
+              double duration = static_cast<double>(periods) * T;
+
+              std::complex<double> Vnode = solution_(idx_node);  // PEAK phasor
+              double Vpeak = std::abs(Vnode);  // peak amplitude
+              double phase = std::arg(Vnode);  // radians
+
+              std::vector<double> t_vals(samples);
+              std::vector<double> v_vals(samples);
+
+              for (int i = 0; i < samples; ++i) {
+                double t =
+                    static_cast<double>(t0) + duration * i / (samples - 1);
+                t_vals[i] = t;
+                v_vals[i] = Vpeak * std::sin(omega * t + phase);
+              }
+
+              ImGui::Text("Time range: [%.6f s, %.6f s]", t0,
+                          t0 + static_cast<float>(duration));
+
+              if (ImPlot::BeginPlot("Node Voltage vs Time")) {
+                ImPlot::SetupAxes("Time (s)", "Voltage (V)");
+
+                std::string label = "V_" + std::to_string(nodeToPlot);
+                ImPlot::PlotLine(label.c_str(), t_vals.data(), v_vals.data(),
+                                 samples);
+
+                ImPlot::EndPlot();
+              }
+            }
+          }
+          // ===========================
+          // end ImPlot section
+          // ===========================
+        }
+
+        ImGui::Separator();
+        ImGui::Text("Passive Comp. Currents");
+        for (const auto& comp : circuit.getComponents()) {
+          // Only print for non-voltage/current sources
+          std::string name = comp->getName();
+          if (!name.empty() && name[0] != 'V' && name[0] != 'I') {
+            int comNodeA = comp->getNodes()[0];
+            int comNodeB = comp->getNodes()[1];
+
+            std::complex<double> solu_A = solution_(comNodeA - 1);
+            std::complex<double> solu_B = solution_(comNodeB - 1);
+            // RMS magnitude
+            double magA = std::abs(solu_A) / std::sqrt(2.0);
+            double magB = std::abs(solu_B) / std::sqrt(2.0);
+
+            double vA = (comNodeA > 0) ? magA : 0.0;
+            double vB = (comNodeB > 0) ? magB : 0.0;
+
+            double compCurrent = 0.0;
+            if (comp->getValue() != 0.0) {
+              compCurrent = (vA - vB) / comp->getValue();
+            }
+            ImGui::Text("%s_I_rms: %.4f A", name.c_str(), compCurrent);
+          }
+        }
+      } else {
+        ImGui::Text("No simulation data.");
+        ImGui::Separator();
+        ImGui::Text("No node voltages found.");
       }
     } else {
-      ImGui::Text("No simulation data.");
+      ImGui::Text("No analysis run yet.");
       ImGui::Separator();
-      ImGui::Text("No node voltages found.");
+      ImGui::Text("Press 'Run DC' or 'Run AC'");
     }
 
     // Circuit Netlist Display
@@ -2901,7 +3192,8 @@ class App {
       if (wireIndex >= 0 && wireIndex < visualWires.size()) {
         VisualWire& wire = visualWires[wireIndex];
 
-        // Remove wire-carried node positions from positionToWireCarryNodeNumber
+        // Remove wire-carried node positions from
+        // positionToWireCarryNodeNumber
         if (wire.carriedNodeNumber >= 0) {
           // Remove start position
           if (!wire.points.empty()) {
@@ -2911,7 +3203,8 @@ class App {
                 positionToWireCarryNodeNumber.end()) {
               positionToWireCarryNodeNumber.erase(wireStartKey);
               printf(
-                  "Removed wire start position (%.0f, %.0f) with node %d from "
+                  "Removed wire start position (%.0f, %.0f) with node %d "
+                  "from "
                   "positionToWireCarryNodeNumber\n",
                   wireStartPos.x, wireStartPos.y, wire.carriedNodeNumber);
             }
@@ -2954,8 +3247,8 @@ class App {
             compIndex, comp.name.c_str(), nodeANum, nodeAPos.x, nodeAPos.y,
             nodeBNum, nodeBPos.x, nodeBPos.y);
 
-        // BEFORE deletion: Find wires at nodeA and nodeB positions and transfer
-        // node numbers Check for wires at nodeA position
+        // BEFORE deletion: Find wires at nodeA and nodeB positions and
+        // transfer node numbers Check for wires at nodeA position
         for (auto& wire : visualWires) {
           for (const auto& wirePoint : wire.points) {
             float dx = wirePoint.x - nodeAPos.x;
@@ -2963,8 +3256,8 @@ class App {
             float dist = sqrt(dx * dx + dy * dy);
 
             if (dist <= 20.0f) {  // SNAP_DISTANCE
-              // Found wire at nodeA position - transfer nodeA's node number to
-              // this wire
+              // Found wire at nodeA position - transfer nodeA's node number
+              // to this wire
               wire.carriedNodeNumber = nodeANum;
 
               // Store the node number at both wire start and end positions
@@ -2975,11 +3268,13 @@ class App {
               storeWireCarryNodeAtPosition(nodeANum, wireEnd);
 
               printf(
-                  "Component deleted: Wire at nodeA position (%.0f, %.0f) now "
+                  "Component deleted: Wire at nodeA position (%.0f, %.0f) "
+                  "now "
                   "carries node %d\n",
                   nodeAPos.x, nodeAPos.y, nodeANum);
               printf(
-                  "  Stored node %d at wire start (%.0f, %.0f) and end (%.0f, "
+                  "  Stored node %d at wire start (%.0f, %.0f) and end "
+                  "(%.0f, "
                   "%.0f)\n",
                   nodeANum, wireStart.x, wireStart.y, wireEnd.x, wireEnd.y);
               break;
@@ -2995,8 +3290,8 @@ class App {
             float dist = sqrt(dx * dx + dy * dy);
 
             if (dist <= 20.0f) {  // SNAP_DISTANCE
-              // Found wire at nodeB position - transfer nodeB's node number to
-              // this wire
+              // Found wire at nodeB position - transfer nodeB's node number
+              // to this wire
               wire.carriedNodeNumber = nodeBNum;
 
               // Store the node number at both wire start and end positions
@@ -3007,11 +3302,13 @@ class App {
               storeWireCarryNodeAtPosition(nodeBNum, wireEnd);
 
               printf(
-                  "Component deleted: Wire at nodeB position (%.0f, %.0f) now "
+                  "Component deleted: Wire at nodeB position (%.0f, %.0f) "
+                  "now "
                   "carries node %d\n",
                   nodeBPos.x, nodeBPos.y, nodeBNum);
               printf(
-                  "  Stored node %d at wire start (%.0f, %.0f) and end (%.0f, "
+                  "  Stored node %d at wire start (%.0f, %.0f) and end "
+                  "(%.0f, "
                   "%.0f)\n",
                   nodeBNum, wireStart.x, wireStart.y, wireEnd.x, wireEnd.y);
               break;
@@ -3027,7 +3324,8 @@ class App {
             positionToNodeNumber.end()) {
           positionToNodeNumber.erase(nodeAPosKey);
           printf(
-              "Removed nodeA position (%.0f, %.0f) from positionToNodeNumber\n",
+              "Removed nodeA position (%.0f, %.0f) from "
+              "positionToNodeNumber\n",
               nodeAPos.x, nodeAPos.y);
         }
 
@@ -3035,7 +3333,8 @@ class App {
             positionToNodeNumber.end()) {
           positionToNodeNumber.erase(nodeBPosKey);
           printf(
-              "Removed nodeB position (%.0f, %.0f) from positionToNodeNumber\n",
+              "Removed nodeB position (%.0f, %.0f) from "
+              "positionToNodeNumber\n",
               nodeBPos.x, nodeBPos.y);
         }
         // store node number for start and end of wire
@@ -3094,8 +3393,8 @@ class App {
   }
 
   /**
-   * Removes orphaned SFML sprites that no longer correspond to existing visual
-   * components.
+   * Removes orphaned SFML sprites that no longer correspond to existing
+   * visual components.
    */
   void cleanupOrphanedSprites() {
     // Create a set of existing component names for fast lookup
@@ -3167,9 +3466,9 @@ class App {
   }
 
   /**
-   * Handles component selection logic including single-click, multi-selection,
-   * and drag-selection rectangle. Selected components remain grouped until
-   * mouse click on empty space or ESC key is pressed.
+   * Handles component selection logic including single-click,
+   * multi-selection, and drag-selection rectangle. Selected components remain
+   * grouped until mouse click on empty space or ESC key is pressed.
    */
   void handleComponentSelection(ImVec2 mousePos, ImDrawList* drawList,
                                 ImVec2 canvasPos) {
@@ -3363,7 +3662,8 @@ class App {
               ImVec2 wireEndPos = wire.points[wire.points.size() - 1];
               storeWireCarryNodeAtPosition(wire.carriedNodeNumber, wireEndPos);
               printf(
-                  "Updated wire end position in positionToWireCarryNodeNumber "
+                  "Updated wire end position in "
+                  "positionToWireCarryNodeNumber "
                   "at (%.0f, %.0f)\n",
                   wireEndPos.x, wireEndPos.y);
             }
@@ -3766,7 +4066,8 @@ class App {
   void createNodeConnection(int comp1Index, int node1Index, int comp2Index,
                             int node2Index) {
     printf(
-        "DEBUG: createNodeConnection called with comp1=%d, node1=%d, comp2=%d, "
+        "DEBUG: createNodeConnection called with comp1=%d, node1=%d, "
+        "comp2=%d, "
         "node2=%d\n",
         comp1Index, node1Index, comp2Index, node2Index);
 
@@ -3801,8 +4102,9 @@ class App {
   }
 
   /**
-   * Updates all component nodeA and nodeB values based on current connections.
-   * Should be called after any connection changes to ensure consistency.
+   * Updates all component nodeA and nodeB values based on current
+   * connections. Should be called after any connection changes to ensure
+   * consistency.
    */
   void updateAllComponentNodeValues() {
     for (int i = 0; i < visualComponents.size(); i++) {
@@ -3927,8 +4229,8 @@ class App {
 
     const auto& wire = visualWires[wireIndex];
 
-    // FIRST: Check the wire's carried node number - this is the primary source
-    // of truth
+    // FIRST: Check the wire's carried node number - this is the primary
+    // source of truth
     if (wire.carriedNodeNumber > 0) {
       printf("Wire %d carries node number %d\n", wireIndex,
              wire.carriedNodeNumber);
@@ -4042,7 +4344,8 @@ class App {
     // connections
     circuit = Circuit();
 
-    // Rebuild circuit with current visual component values and node assignments
+    // Rebuild circuit with current visual component values and node
+    // assignments
     for (int i = 0; i < visualComponents.size(); i++) {
       const auto& visualComp = visualComponents[i];
       int nodeA = getNodeNumber(i, 0);
@@ -4071,6 +4374,11 @@ class App {
         circuit.addVoltageSource(visualComp.name, visualComp.value, nodeA,
                                  nodeB);
         printf("Rebuilt voltage source %s: nodes [%d,%d] value %.6f\n",
+               visualComp.name.c_str(), nodeA, nodeB, visualComp.value);
+      } else if (visualComp.type == "ac_voltage_source") {
+        circuit.addACVoltageSource(visualComp.name, visualComp.value, nodeA,
+                                   nodeB);
+        printf("Rebuilt AC voltage source %s: nodes [%d,%d] value %.6f\n",
                visualComp.name.c_str(), nodeA, nodeB, visualComp.value);
       } else if (visualComp.type == "current_source") {
         circuit.addCurrentSource(visualComp.name, visualComp.value, nodeA,
@@ -4165,8 +4473,8 @@ class App {
   }
 
   /**
-   * Draws a bounding box around all selected components and wires to show they
-   * are grouped.
+   * Draws a bounding box around all selected components and wires to show
+   * they are grouped.
    */
   void drawGroupBoundingBox(ImDrawList* drawList) {
     if (selectedComponents.empty() && selectedWires.empty()) return;
@@ -4653,8 +4961,8 @@ class App {
    */
   void loadComponentImages() {
     std::vector<std::string> componentTypes = {
-        "resistor",       "capacitor", "inductor", "voltage_source",
-        "current_source", "ground",    "wire"};
+        "resistor",          "capacitor",      "inductor", "voltage_source",
+        "ac_voltage_source", "current_source", "ground",   "wire"};
 
     for (const std::string& type : componentTypes) {
       std::string imagePath = "resources/components/" + type + ".png";
@@ -4672,7 +4980,8 @@ class App {
     }
   } /**
      * Draws a visual component using image if available, otherwise draws
-     * shapes. Handles rotation, selection highlighting, and proper positioning.
+     * shapes. Handles rotation, selection highlighting, and proper
+     * positioning.
      */
   void drawVisualComponentWithImage(const VisualComponent& comp,
                                     ImDrawList* drawList, int componentIndex,

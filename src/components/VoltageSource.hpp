@@ -1,4 +1,6 @@
 #pragma once
+#include <complex>
+#include <stdexcept>
 
 #include "Component.hpp"
 
@@ -18,9 +20,7 @@ class VoltageSource : public Component {
   // of its index before stamping.
   void setCurrentIndex(int index) { _current_idx = index; }
   int getCurrentIndex() const { return _current_idx; }
-  // double getVoltage() const { return _voltage; }
 
  private:
-  // double _voltage;
   int _current_idx = -1;  // Index for this source's current in the 'x' vector
 };

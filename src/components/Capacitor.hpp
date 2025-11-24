@@ -1,4 +1,5 @@
 #pragma once
+#include <complex>
 
 #include "Component.hpp"
 
@@ -10,8 +11,7 @@ class Capacitor : public Component {
   void stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const override;
   void stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z,
                double omega) const override;
-  double getCapacitance() const { return _capacitance; }
 
  private:
-  double _capacitance;
+  // Value is stored in base class _value
 };
