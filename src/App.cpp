@@ -910,9 +910,12 @@ class App {
       // Load a simple test circuit for quick testing
       const std::string testNetlist = R"(
       * Simple Test Circuit - Voltage Divider
-      V1 1 0 10
-      R1 1 2 1000
-      R2 2 0 2000
+      V1 1 0 4
+      V2 3 4 6
+      R1 1 4 1
+      R2 4 0 4
+      R3 3 0 2
+      I1 1 4 1
       )";
       circuit.parseNetlist(testNetlist);
       printf("Test circuit loaded: V1=10V, R1=1kΩ, R2=2kΩ\n");
@@ -1471,7 +1474,7 @@ class App {
       ImGui::Text("Add Current Source");
       static char name[32] = "";
       static int nodeA = 0, nodeB = 0;
-      static float value = 0.001f;
+      static float value = 1.0f;
       static int lastCurrentCount = -1;
 
       int currentCount = 0;
@@ -2371,15 +2374,17 @@ class App {
       for (const auto& comp : circuit.getComponents()) {
         if (dynamic_cast<VoltageSource*>(comp.get()) ||
             dynamic_cast<Inductor*>(comp.get())) {
-          current_names.push_back(comp->getName());
+          current_names.push_back(comp->getName());  // e.g. "V4", "V5"
         }
       }
 
       int current_idx_offset = num_nodes;
       for (size_t i = 0; i < current_names.size(); ++i) {
-        if (current_idx_offset + (int)i < solution_.size()) {
-          ImGui::Text("I_V%d: %.4f A", current_idx_offset + (int)i + 1,
-                      solution_(current_idx_offset + i));
+        int idx = current_idx_offset + static_cast<int>(i);
+        if (idx < solution_.size()) {
+          ImGui::Text("I_%s: %.4f A",
+                      current_names[i].c_str(),  // use the name here
+                      solution_(idx));
         }
       }
 
@@ -2392,7 +2397,7 @@ class App {
        * shows the result.
        */
       ImGui::Separator();
-      ImGui::Text("Component Currents");
+      ImGui::Text("Passive Comp. Currents");
       for (const auto& comp : circuit.getComponents()) {
         // Only print for non-voltage/current sources
         std::string name = comp->getName();
@@ -2426,16 +2431,6 @@ class App {
     if (!components.empty()) {
       for (const auto& comp : components) {
         if (comp) {
-          const std::vector<int>& nodes = comp->getNodes();
-          std::string nodeStr = "";
-
-          // Build node list string
-          for (size_t i = 0; i < nodes.size(); i++) {
-            if (i > 0) nodeStr += ", ";
-            nodeStr += std::to_string(nodes[i]);
-          }
-
-          // Display component with its nodes and value in proper format
           ImGui::Text("%s %d %d %.4g", comp->getName().c_str(),
                       comp->getNodes()[0], comp->getNodes()[1],
                       comp->getValue());
@@ -2443,7 +2438,7 @@ class App {
       }
 
     } else {
-      ImGui::Text("No circuit components built yet");
+      ImGui::Text("No circuit components built");
     }
 
     ImGui::End();
@@ -4771,7 +4766,7 @@ class App {
     if (comp.value != 0.0f) {
       char valueBuffer[32];
       if (comp.type == "resistor") {
-        snprintf(valueBuffer, sizeof(valueBuffer), "%.0fΩ", comp.value);
+        snprintf(valueBuffer, sizeof(valueBuffer), "%.0fOHM", comp.value);
       } else if (comp.type == "capacitor") {
         snprintf(valueBuffer, sizeof(valueBuffer), "%.2eF", comp.value);
       } else if (comp.type == "inductor") {

@@ -13,8 +13,8 @@ class CurrentSource : public Component {
   void stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z,
                double omega) const override;
 
-  double getCurrent() const { return _current; }
+  // double getCurrent() const { return _current; }
 
  private:
-  double _current;
+  // double _current;
 };
