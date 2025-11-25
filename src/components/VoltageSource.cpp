@@ -34,5 +34,19 @@ void VoltageSource::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::m
 }
 
 void VoltageSource::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega, const std::map<std::string, int>& name_map) const {
+    if (_current_idx < 0) {
+        throw std::runtime_error("Solver has not assigned a current index to voltage source " + _name);
+    }
+    const int n_plus = _nodes[0];
+    const int n_minus = _nodes[1];
+    const int idx = _current_idx;
 
+    if (n_plus != 0)  { A(n_plus - 1, idx) += 1.0; }
+    if (n_minus != 0) { A(n_minus - 1, idx) -= 1.0; }
+
+    if (n_plus != 0)  { A(idx, n_plus - 1) += 1.0; }
+    if (n_minus != 0) { A(idx, n_minus - 1) -= 1.0; }
+    
+    // The voltage is treated as a complex number (phasor) with 0 phase.
+    z(idx) += std::complex<double>(_voltage, 0.0);
 }
