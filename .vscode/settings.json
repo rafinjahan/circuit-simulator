@@ -84,5 +84,13 @@
     "variant": "cpp",
     "algorithm": "cpp"
   },
-  "cSpell.words": ["Eigen", "SFML"]
+  "cSpell.words": [
+    "Eigen",
+    "phasor",
+    "SFML",
+    "solu",
+    "Vpeak",
+    "Vphasor",
+    "Vrms"
+  ]
 }

@@ -112,6 +112,7 @@ target_compile_definitions(ImGui-SFML PUBLIC
 set(PROJECT_SOURCES
     src/main.cpp
     src/Circuit.cpp
+    src/Graph.cpp
     src/MNASolver.cpp
     src/components/Resistor.cpp
     src/components/Capacitor.cpp

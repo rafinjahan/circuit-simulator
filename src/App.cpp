@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Circuit.hpp"
+#include "Graph.hpp"
 #include "MNASolver.hpp"
 #include "imgui-SFML.h"
 #include "imgui.h"
@@ -55,6 +56,8 @@ class App {
       window.close();
     }
 
+    ImPlot::CreateContext();
+
     ImGuiIO& io = ImGui::GetIO();
     arialFont = io.FontDefault;
 
@@ -65,9 +68,16 @@ class App {
     initCanvasGrids();
 
     loadComponentImages();
+
+    // Initialize graph renderer
+    graph_ = new Graph(acSolution_, circuit, 0);
   }
 
-  ~App() { ImGui::SFML::Shutdown(); }
+  ~App() {
+    if (graph_) delete graph_;
+    ImPlot::DestroyContext();
+    ImGui::SFML::Shutdown();
+  }
 
   void run() {
     while (window.isOpen()) {
@@ -81,6 +91,7 @@ class App {
   std::map<Component*, ImVec2> componentPositions;
   Eigen::VectorXd solution_;
   Eigen::VectorXcd acSolution_;
+  Graph* graph_ = nullptr;  // Graph renderer for AC analysis
   sf::RenderWindow window;
   sf::Clock deltaClock;
   bool isFullScreen;
@@ -915,7 +926,7 @@ class App {
       // Load a simple test circuit for quick testing
       const std::string testNetlist = R"(
       * Simple Test Circuit - Voltage Divider
-      VAC 3 0 1      
+      VAC 3 0 230      
       R2 3 2 1000
       R1 1 0 1000
       C1 1 0 1u
@@ -1883,7 +1894,10 @@ class App {
                           IM_COL32(255, 0, 0, 255), 2.5f);
 
         // Start wire on first click
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        // But only if mouse is not over any ImGui window
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+            !ImGui::IsAnyItemHovered() &&
+            !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow)) {
           if (!isDrawingWire) {
             // Start new wire
             currentWire.points.clear();
@@ -2517,6 +2531,34 @@ class App {
    * Displays node voltages, component currents, and analysis graphs.
    * Content depends on measurement options selected in settings.
    */
+  void renderGraphWindow() {
+    if (!showGraph || !graph_) {
+      return;
+    }
+
+    int num_nodes = circuit.getNodeCount();
+    if (isACMode && acSolution_.size() >= num_nodes) {
+      // Create a separate, moveable, resizable window for the graph
+      ImGui::SetNextWindowSize(ImVec2(600, 400), ImGuiCond_FirstUseEver);
+      ImGui::SetNextWindowPos(ImVec2(300, 150), ImGuiCond_FirstUseEver);
+
+      if (ImGui::Begin("AC Analysis Graph", &showGraph,
+                       ImGuiWindowFlags_NoCollapse)) {
+        // Update graph with current AC solution
+        graph_->setACsolution(acSolution_);
+        graph_->setCircuit(circuit);
+        graph_->setNumNodes(num_nodes);
+        graph_->renderACGraph();
+      }
+      ImGui::End();
+    }
+  }
+
+  /**
+   * Renders the right sidebar showing simulation measurements and results.
+   * Displays node voltages, component currents, and analysis graphs.
+   * Content depends on measurement options selected in settings.
+   */
   void renderMeasurements() {
     ImGui::SetNextWindowPos(
         ImVec2(windowSize.x - 200, ImGui::GetFrameHeight() + 65));
@@ -2594,7 +2636,7 @@ class App {
           double Vrms = std::abs(Vnode) / std::sqrt(2.0);
           if (Vrms == 0.0) continue;
 
-          ImGui::Text("Node V_%d: %.2f V", (i + 1), Vrms);
+          ImGui::Text("Node V_%d: %.4f V", (i + 1), Vrms);
         }
 
         // voltage source currents
@@ -2619,72 +2661,8 @@ class App {
           ImGui::Text("I_%s: %.4f A", current_names[i].c_str(), Isrc_rms);
         }
 
+        // Graph window is now handled separately below
         ImGui::Separator();
-        ImGui::Text("Graph:");
-        if (showGraph) {
-          // ===========================
-          // ImPlot time-domain waveform
-          // ===========================
-          {
-            // Choose node to plot (1-based index)
-            static int nodeToPlot = 1;
-            ImGui::SliderInt("Node index", &nodeToPlot, 1, num_nodes);
-
-            // AC frequency and time window controls
-            static float freqHz = 50.0f;
-            static float t0 = 0.0f;       // start time (s)
-            static float periods = 2.0f;  // number of periods to show
-            static int samples = 400;     // number of samples
-
-            ImGui::InputFloat("Frequency (Hz)", &freqHz);
-            ImGui::InputFloat("Start time t0 (s)", &t0);
-            ImGui::InputFloat("Periods", &periods);
-            ImGui::InputInt("Samples", &samples);
-
-            if (freqHz <= 0.0f) freqHz = 50.0f;
-            if (periods <= 0.0f) periods = 1.0f;
-            if (samples < 16) samples = 16;
-
-            int idx_node = nodeToPlot - 1;
-            if (idx_node >= 0 && idx_node < num_nodes) {
-              double f = static_cast<double>(freqHz);
-              double omega = 2.0 * M_PI * f;
-              double T = 1.0 / f;
-              double duration = static_cast<double>(periods) * T;
-
-              std::complex<double> Vnode =
-                  acSolution_(idx_node);       // PEAK phasor
-              double Vpeak = std::abs(Vnode);  // peak amplitude
-              double phase = std::arg(Vnode);  // radians
-
-              std::vector<double> t_vals(samples);
-              std::vector<double> v_vals(samples);
-
-              for (int i = 0; i < samples; ++i) {
-                double t =
-                    static_cast<double>(t0) + duration * i / (samples - 1);
-                t_vals[i] = t;
-                v_vals[i] = Vpeak * std::sin(omega * t + phase);
-              }
-
-              ImGui::Text("Time range: [%.6f s, %.6f s]", t0,
-                          t0 + static_cast<float>(duration));
-
-              if (ImPlot::BeginPlot("Node Voltage vs Time")) {
-                ImPlot::SetupAxes("Time (s)", "Voltage (V)");
-
-                std::string label = "V_" + std::to_string(nodeToPlot);
-                ImPlot::PlotLine(label.c_str(), t_vals.data(), v_vals.data(),
-                                 samples);
-
-                ImPlot::EndPlot();
-              }
-            }
-          }
-          // ===========================
-          // end ImPlot section
-          // ===========================
-        }
 
         ImGui::Separator();
         ImGui::Text("Passive Comp. Currents");
@@ -2794,6 +2772,7 @@ class App {
     // Component bar removed - canvas now uses full left space
     renderCanvas();        // Main canvas area with grid and components
     renderMeasurements();  // Right sidebar with simulation results
+    renderGraphWindow();   // Separate moveable/resizable graph window
 
     // Render file dialogs
     renderSaveDialog();
@@ -3529,7 +3508,10 @@ class App {
     }
 
     // Left mouse button pressed
-    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    // But only if mouse is not over any ImGui window (including graph window)
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+        !ImGui::IsAnyItemHovered() &&
+        !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow)) {
       int clickedComponent = getComponentAtPosition(mousePos);
 
       if (clickedComponent >= 0) {
@@ -3600,7 +3582,10 @@ class App {
     }
 
     // Right mouse button pressed - open edit popup for component
-    if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+    // But only if mouse is not over any ImGui window
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) &&
+        !ImGui::IsAnyItemHovered() &&
+        !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow)) {
       // Open the edit popup
       if (ImGui::BeginPopup("ResistorPopup")) {
         ImGui::Text("Add Resistor");
