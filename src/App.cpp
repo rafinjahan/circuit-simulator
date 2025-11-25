@@ -1001,8 +1001,15 @@ class App {
           int comNodeA = comp->getNodes()[0];
           int comNodeB = comp->getNodes()[1];
 
-          std::complex<double> solu_A = solution_(comNodeA - 1);
-          std::complex<double> solu_B = solution_(comNodeB - 1);
+          // Bounds check before accessing acSolution_
+          std::complex<double> solu_A = 0.0;
+          std::complex<double> solu_B = 0.0;
+          if (comNodeA > 0 && comNodeA <= acSolution_.size())
+            solu_A = acSolution_(comNodeA - 1);
+
+          if (comNodeB > 0 && comNodeB <= acSolution_.size())
+            solu_B = acSolution_(comNodeB - 1);
+
           // RMS magnitude
           double magA = std::abs(solu_A) / std::sqrt(2.0);
           double magB = std::abs(solu_B) / std::sqrt(2.0);
@@ -2578,10 +2585,11 @@ class App {
 
     } else if (isACMode) {
       int num_nodes = circuit.getNodeCount();
-      if (solution_.size() >= num_nodes) {
+      if (acSolution_.size() >= num_nodes) {
         ImGui::Text("Node Voltages (RMS)");
         for (int i = 0; i < num_nodes; ++i) {
-          std::complex<double> Vnode = solution_(i);
+          std::complex<double> Vnode = acSolution_(i);
+
           // RMS magnitude
           double Vrms = std::abs(Vnode) / std::sqrt(2.0);
           if (Vrms == 0.0) continue;
@@ -2602,12 +2610,13 @@ class App {
         int current_idx_offset = num_nodes;
         for (size_t i = 0; i < current_names.size(); ++i) {
           int idx = current_idx_offset + static_cast<int>(i);
-          std::complex<double> Isrc = solution_(idx);
+          std::complex<double> Isrc = 0.0;
+          if (idx < solution_.size()) {
+            std::complex<double> Isrc = acSolution_(idx);
+          }
           // RMS magnitude
           double Isrc_rms = std::abs(Isrc) / std::sqrt(2.0);
-          if (idx < solution_.size()) {
-            ImGui::Text("I_%s: %.4f A", current_names[i].c_str(), Isrc_rms);
-          }
+          ImGui::Text("I_%s: %.4f A", current_names[i].c_str(), Isrc_rms);
         }
 
         ImGui::Separator();
@@ -2643,7 +2652,8 @@ class App {
               double T = 1.0 / f;
               double duration = static_cast<double>(periods) * T;
 
-              std::complex<double> Vnode = solution_(idx_node);  // PEAK phasor
+              std::complex<double> Vnode =
+                  acSolution_(idx_node);       // PEAK phasor
               double Vpeak = std::abs(Vnode);  // peak amplitude
               double phase = std::arg(Vnode);  // radians
 
@@ -2685,8 +2695,15 @@ class App {
             int comNodeA = comp->getNodes()[0];
             int comNodeB = comp->getNodes()[1];
 
-            std::complex<double> solu_A = solution_(comNodeA - 1);
-            std::complex<double> solu_B = solution_(comNodeB - 1);
+            // Bounds check before accessing acSolution_
+            std::complex<double> solu_A = 0.0;
+            std::complex<double> solu_B = 0.0;
+            if (comNodeA > 0 && comNodeA <= acSolution_.size())
+              solu_A = acSolution_(comNodeA - 1);
+
+            if (comNodeB > 0 && comNodeB <= acSolution_.size())
+              solu_B = acSolution_(comNodeB - 1);
+
             // RMS magnitude
             double magA = std::abs(solu_A) / std::sqrt(2.0);
             double magB = std::abs(solu_B) / std::sqrt(2.0);
@@ -2696,7 +2713,29 @@ class App {
 
             double compCurrent = 0.0;
             if (comp->getValue() != 0.0) {
-              compCurrent = (vA - vB) / comp->getValue();
+              double omega = 2.0 * M_PI *
+                             50.0;  // Assuming 50 Hz for reactance calculations
+              switch (name[0]) {
+                case 'R':
+                  compCurrent = (vA - vB) / comp->getValue();
+                  break;
+                case 'L': {
+                  double Xl = omega * comp->getValue();  // Inductive reactance
+                  if (Xl != 0.0) {
+                    compCurrent = (vA - vB) / Xl;
+                  }
+                  break;
+                }
+                case 'C': {
+                  double Xc = omega * comp->getValue();  // Capacitive reactance
+                  if (Xc != 0.0) {
+                    compCurrent = (vA - vB) * Xc;
+                  }
+                  break;
+                }
+                default:
+                  break;
+              }
             }
             ImGui::Text("%s_I_rms: %.4f A", name.c_str(), compCurrent);
           }
