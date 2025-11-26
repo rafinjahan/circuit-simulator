@@ -9,12 +9,12 @@
 #include <vector>
 
 #include "Circuit.hpp"
-#include "Graph.hpp"
 #include "MNASolver.hpp"
 #include "imgui-SFML.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "implot.h"
+#include "timedomainGraph.hpp"
 
 /**
  * Main Application Class for Circuit Simulator
@@ -70,7 +70,7 @@ class App {
     loadComponentImages();
 
     // Initialize graph renderer
-    graph_ = new Graph(acSolution_, circuit, 0);
+    graph_ = new TimeDomainGraph(acSolution_, circuit, 0);
   }
 
   ~App() {
@@ -91,7 +91,7 @@ class App {
   std::map<Component*, ImVec2> componentPositions;
   Eigen::VectorXd solution_;
   Eigen::VectorXcd acSolution_;
-  Graph* graph_ = nullptr;  // Graph renderer for AC analysis
+  TimeDomainGraph* graph_ = nullptr;  // Graph renderer for AC analysis
   sf::RenderWindow window;
   sf::Clock deltaClock;
   bool isFullScreen;
@@ -788,10 +788,10 @@ class App {
           currentFilename = "";
           printf("New circuit created\n");
         }
-        if (ImGui::MenuItem("Open Circuit...")) {
+        if (ImGui::MenuItem("Open")) {
           showLoadDialog = true;
         }
-        if (ImGui::MenuItem("Save Circuit",
+        if (ImGui::MenuItem("Save",
                             currentFilename.empty() ? nullptr : "Ctrl+S")) {
           if (!currentFilename.empty()) {
             saveCircuitToFile(currentFilename);
@@ -799,36 +799,36 @@ class App {
             showSaveDialog = true;
           }
         }
-        if (ImGui::MenuItem("Save Circuit As...")) {
+        if (ImGui::MenuItem("Save As")) {
           showSaveDialog = true;
         }
-        ImGui::Separator();
-        if (ImGui::MenuItem("Import Netlist...")) {
-          showImportNetlistDialog = true;
-        }
-        if (ImGui::MenuItem("Export Netlist...")) {
-          showExportNetlistDialog = true;
-        }
-        ImGui::Separator();
-        if (ImGui::BeginMenu("Export")) {
-          if (ImGui::MenuItem("Canvas as PNG")) {
-            // TODO: Export canvas as PNG
-            printf("Export Canvas as PNG (not yet implemented)\n");
-          }
-          if (ImGui::MenuItem("Measurements as TXT")) {
-            // TODO: Export measurements
-            printf("Export Measurements as TXT (not yet implemented)\n");
-          }
-          if (ImGui::MenuItem("Graph as PNG")) {
-            // TODO: Export graph
-            printf("Export Graph as PNG (not yet implemented)\n");
-          }
-          if (ImGui::MenuItem("Simulation Results")) {
-            // TODO: Export simulation results
-            printf("Export Simulation Results (not yet implemented)\n");
-          }
-          ImGui::EndMenu();
-        }
+        // ImGui::Separator();
+        // if (ImGui::MenuItem("Import Netlist...")) {
+        //   showImportNetlistDialog = true;
+        // }
+        // if (ImGui::MenuItem("Export Netlist")) {
+        //   showExportNetlistDialog = true;
+        // }
+        // ImGui::Separator();
+        // if (ImGui::BeginMenu("Export")) {
+        //   if (ImGui::MenuItem("Canvas as PNG")) {
+        //     // TODO: Export canvas as PNG
+        //     printf("Export Canvas as PNG (not yet implemented)\n");
+        //   }
+        //   if (ImGui::MenuItem("Measurements as TXT")) {
+        //     // TODO: Export measurements
+        //     printf("Export Measurements as TXT (not yet implemented)\n");
+        //   }
+        //   if (ImGui::MenuItem("Graph as PNG")) {
+        //     // TODO: Export graph
+        //     printf("Export Graph as PNG (not yet implemented)\n");
+        //   }
+        //   if (ImGui::MenuItem("Simulation Results")) {
+        //     // TODO: Export simulation results
+        //     printf("Export Simulation Results (not yet implemented)\n");
+        //   }
+        //   ImGui::EndMenu();
+        // }
         ImGui::Separator();
         if (ImGui::MenuItem("Close Window")) {
           window.close();
@@ -926,7 +926,7 @@ class App {
       // Load a simple test circuit for quick testing
       const std::string testNetlist = R"(
       * Simple Test Circuit - Voltage Divider
-      VAC 3 0 230      
+      VAC 3 0 330      
       R2 3 2 1000
       R1 1 0 1000
       C1 1 0 1u
