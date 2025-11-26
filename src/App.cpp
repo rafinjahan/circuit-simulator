@@ -1894,10 +1894,16 @@ class App {
                           IM_COL32(255, 0, 0, 255), 2.5f);
 
         // Start wire on first click
-        // But only if mouse is not over any ImGui window
+        // But only if mouse is not over the graph window
+        bool isOverGraphWindow = false;
+        ImGuiWindow* graphWindow = ImGui::FindWindowByName("AC Analysis Graph");
+        if (graphWindow != nullptr) {
+          isOverGraphWindow =
+              ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
+        }
+
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
-            !ImGui::IsAnyItemHovered() &&
-            !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow)) {
+            !isOverGraphWindow) {
           if (!isDrawingWire) {
             // Start new wire
             currentWire.points.clear();
@@ -2654,7 +2660,7 @@ class App {
           int idx = current_idx_offset + static_cast<int>(i);
           std::complex<double> Isrc = 0.0;
           if (idx < solution_.size()) {
-            std::complex<double> Isrc = acSolution_(idx);
+            Isrc = acSolution_(idx);
           }
           // RMS magnitude
           double Isrc_rms = std::abs(Isrc) / std::sqrt(2.0);
@@ -3172,10 +3178,9 @@ class App {
 
     // Handle dragging of selected components (only if not dragging label)
     if (draggingLabelIndex == -1) {
-      // Convert screen coordinates to canvas-relative coordinates
-      ImVec2 canvasRelativePos =
-          ImVec2(mousePos.x - canvasPos.x, mousePos.y - canvasPos.y);
-      handleComponentDragging(canvasRelativePos);
+      // Pass screen coordinates to handleComponentDragging for proper drag
+      // detection
+      handleComponentDragging(mousePos, canvasPos);
     }
 
     // Handle rotation with Ctrl+R for selected components
@@ -3508,10 +3513,17 @@ class App {
     }
 
     // Left mouse button pressed
-    // But only if mouse is not over any ImGui window (including graph window)
+    // But only if mouse is not over the graph window
+    bool isOverGraphWindowClick = false;
+    ImGuiWindow* graphWindowClick =
+        ImGui::FindWindowByName("AC Analysis Graph");
+    if (graphWindowClick != nullptr) {
+      isOverGraphWindowClick =
+          ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
+    }
+
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
-        !ImGui::IsAnyItemHovered() &&
-        !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow)) {
+        !isOverGraphWindowClick) {
       int clickedComponent = getComponentAtPosition(mousePos);
 
       if (clickedComponent >= 0) {
@@ -3582,10 +3594,17 @@ class App {
     }
 
     // Right mouse button pressed - open edit popup for component
-    // But only if mouse is not over any ImGui window
+    // But only if mouse is not over the graph window
+    bool isOverGraphWindowRight = false;
+    ImGuiWindow* graphWindowRight =
+        ImGui::FindWindowByName("AC Analysis Graph");
+    if (graphWindowRight != nullptr) {
+      isOverGraphWindowRight =
+          ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
+    }
+
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) &&
-        !ImGui::IsAnyItemHovered() &&
-        !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow)) {
+        !isOverGraphWindowRight) {
       // Open the edit popup
       if (ImGui::BeginPopup("ResistorPopup")) {
         ImGui::Text("Add Resistor");
@@ -4421,9 +4440,21 @@ class App {
   /**
    * Handles dragging of selected components with grid snapping.
    */
-  void handleComponentDragging(ImVec2 mousePos) {
+  void handleComponentDragging(ImVec2 screenPos, ImVec2 canvasPos) {
+    // Extended canvas area for interaction
+    float extendedWidth = A4_WIDTH * 3.0f;
+    float extendedHeight = A4_HEIGHT * 2.0f;
+    bool mouseInCanvas = (screenPos.x >= canvasPos.x &&
+                          screenPos.x <= canvasPos.x + extendedWidth &&
+                          screenPos.y >= canvasPos.y &&
+                          screenPos.y <= canvasPos.y + extendedHeight);
+
     if (isDraggingComponent && !selectedComponents.empty() &&
-        ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+        ImGui::IsMouseDragging(ImGuiMouseButton_Left) && mouseInCanvas) {
+      // Convert screen coordinates to canvas-relative coordinates
+      ImVec2 mousePos =
+          ImVec2(screenPos.x - canvasPos.x, screenPos.y - canvasPos.y);
+
       // Calculate movement delta
       ImVec2 newPos =
           ImVec2(mousePos.x - dragOffset.x, mousePos.y - dragOffset.y);
