@@ -13,6 +13,7 @@ public:
     void stampTRAN(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map, double h) const override;
 
     void setCurrentIndex(int index) { _current_idx = index; }
+    int getCurrentIndex() const { return _current_idx; }
 
 private:
     std::string _control_name;

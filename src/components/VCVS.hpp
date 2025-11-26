@@ -14,6 +14,7 @@ public:
 
     // The solver needs to tell this component its position in the matrix
     void setCurrentIndex(int index) { _current_idx = index; }
+    int getCurrentIndex() const { return _current_idx; }
 
 private:
     double _gain;

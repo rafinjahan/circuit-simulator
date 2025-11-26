@@ -4,6 +4,11 @@
 #include <iostream>
 #include "Utils.hpp"
 
+static void trim(std::string& s) {
+    s.erase(0, s.find_first_not_of(" \t\r\n"));
+    s.erase(s.find_last_not_of(" \t\r\n") + 1);
+}
+
 void Circuit::updateNodeCount(const std::vector<int>& nodes) {
     for (int node_idx : nodes) {
         if (node_idx > _node_count) {
@@ -72,8 +77,7 @@ void Circuit::parseNetlist(const std::string& netlist_content) {
 
     while (std::getline(ss, line)) {
         // Trim leading/trailing whitespace
-        line.erase(0, line.find_first_not_of(" \t"));
-        line.erase(line.find_last_not_of(" \t") + 1);
+        trim(line);
 
         if (line.empty() || line[0] == '*') {
             // Skip comments, and empty lines
@@ -125,9 +129,11 @@ void Circuit::parseNetlist(const std::string& netlist_content) {
                     addResistor(name, parseValue(val_str), std::stoi(n1_str), std::stoi(n2_str));
                     break;
                 case 'V':
-                    line_ss >> name >> n1_str >> n2_str >> val_str;
+                    line_ss >> name >> n1_str >> n2_str;
+                    std::getline(line_ss, val_str);
+                    trim(val_str);
                     // Check if the value is a function definition
-                    if (val_str.rfind("SIN(", 0) == 0 /* || other funcs */) {
+                    if (val_str.find('(') != std::string::npos) {
                         // 1. Create the source component with a placeholder value
                         addVoltageSource(name, 0, std::stoi(n1_str), std::stoi(n2_str));
                         // 2. Get a pointer to the component we just added
@@ -144,8 +150,10 @@ void Circuit::parseNetlist(const std::string& netlist_content) {
                     }
                     break;
                 case 'I':
-                    line_ss >> name >> n1_str >> n2_str >> val_str;
-                    if (val_str.rfind("SIN(", 0) == 0) {
+                    line_ss >> name >> n1_str >> n2_str;
+                    std::getline(line_ss, val_str);
+                    trim(val_str);
+                    if (val_str.find('(') != std::string::npos) {
                         addCurrentSource(name, 0, std::stoi(n1_str), std::stoi(n2_str));
                         auto* source_ptr = dynamic_cast<CurrentSource*>(_components.back().get());
                         auto time_func = createTimeFunction(val_str);

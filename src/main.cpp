@@ -4,6 +4,7 @@
 #include <iomanip>
 #include <complex>
 #include <cmath>
+#include <fstream>
 
 #include "Circuit.hpp"
 #include "MNASolver.hpp"
@@ -66,6 +67,45 @@ void print_ac_results(const Circuit& circuit, const Eigen::VectorXcd& solution, 
     }
 }
 
+// A new helper function to print transient results to a CSV file
+void print_transient_results(const Circuit& circuit, const AnalysisInfo& info, const std::vector<Eigen::VectorXd>& results) {
+    std::string filename = "transient_results.csv";
+    std::ofstream outfile(filename);
+
+    std::cout << "\n--- Transient Simulation Results ---" << std::endl;
+    std::cout << "Data saved to " << filename << std::endl;
+
+    // --- Create Header ---
+    outfile << "Time,";
+    // Node voltages
+    for (int i = 0; i < circuit.getNodeCount(); ++i) {
+        outfile << "V(" << (i + 1) << "),";
+    }
+    // Component currents
+    std::map<int, std::string> current_idx_to_name;
+    for (const auto& comp : circuit.getComponents()) {
+        if (auto* c = dynamic_cast<VoltageSource*>(comp.get())) { current_idx_to_name[c->getCurrentIndex()] = "I(" + c->getName() + ")"; }
+        if (auto* c = dynamic_cast<Inductor*>(comp.get()))      { current_idx_to_name[c->getCurrentIndex()] = "I(" + c->getName() + ")"; }
+        if (auto* c = dynamic_cast<VCVS*>(comp.get()))          { current_idx_to_name[c->getCurrentIndex()] = "I(" + c->getName() + ")"; }
+        if (auto* c = dynamic_cast<CCVS*>(comp.get()))          { current_idx_to_name[c->getCurrentIndex()] = "I(" + c->getName() + ")"; }
+    }
+    for(const auto& pair : current_idx_to_name) {
+        outfile << pair.second << ",";
+    }
+    outfile << std::endl;
+
+    // --- Write Data ---
+    double t = 0;
+    for (const auto& x_t : results) {
+        outfile << t << ",";
+        for (int i = 0; i < x_t.size(); ++i) {
+            outfile << x_t(i) << ",";
+        }
+        outfile << std::endl;
+        t += info.tran_time_step;
+    }
+}
+
 void simulate_and_print(const std::string& title, const std::string& netlist) {
     std::cout << "======================================================" << std::endl;
     std::cout << "Running Simulation: " << title << std::endl;
@@ -91,6 +131,10 @@ void simulate_and_print(const std::string& title, const std::string& netlist) {
                 }
                 break;
             case AnalysisInfo::TRAN:
+                {
+                    auto results = MNASolver::solveTRAN(circuit, info);
+                    print_transient_results(circuit, info, results);
+                }
                 break;
         }
     } catch (const std::exception& e) {
@@ -111,8 +155,20 @@ R2 3 0 100
     simulate_and_print("Falstad RLC DC Test", netlist);
 }
 
+void run_transient_rc_example() {
+    const std::string netlist = R"(
+* RC Low-Pass Filter - Transient Analysis
+* Cutoff frequency is approx 159 Hz. We are driving it at 500 Hz.
+Vin 1 0 SIN(0 1 200000)
+R1 1 2 10k
+C1 2 0 1nF
+.TRAN 0.05us 25us
+)";
+    simulate_and_print("Transient RC Filter Test", netlist);
+}
+
 int main() {
     run_falstad_dc_example();
-    
+    run_transient_rc_example();
     return 0;
 }

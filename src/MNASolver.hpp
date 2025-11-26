@@ -11,6 +11,7 @@ class MNASolver {
 public:
     static Eigen::VectorXd solveDC(Circuit& circuit);
     static Eigen::VectorXcd solveAC(Circuit& circuit, double frequency);
+    static std::vector<Eigen::VectorXd> solveTRAN(Circuit& circuit, const AnalysisInfo& info);
 
 private:
     MNASolver() = default;

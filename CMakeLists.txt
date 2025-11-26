@@ -37,6 +37,8 @@ set(PROJECT_SOURCES
     src/components/VCCS.cpp
     src/components/VCVS.cpp
     src/functions/SinFunction.cpp
+    src/functions/SquareFunction.cpp
+    src/functions/TriangleFunction.cpp
     src/functions/FunctionFactory.cpp
 )
 
