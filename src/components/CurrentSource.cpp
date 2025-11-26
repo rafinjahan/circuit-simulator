@@ -25,3 +25,17 @@ void CurrentSource::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double ome
         z(n_plus - 1) += i;
     }
 }
+
+void CurrentSource::stampTRAN(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map, double h) const {
+    stampDC(A, z, name_map);
+}
+
+void CurrentSource::setTimeFunction(std::unique_ptr<TimeVaryingFunction> func) {
+    _time_func = std::move(func);
+}
+
+void CurrentSource::updateValue(double time) {
+    if (_time_func) {
+        _current = _time_func->getValue(time);
+    }
+}

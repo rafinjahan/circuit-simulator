@@ -75,9 +75,43 @@ void Circuit::parseNetlist(const std::string& netlist_content) {
         line.erase(0, line.find_first_not_of(" \t"));
         line.erase(line.find_last_not_of(" \t") + 1);
 
-        if (line.empty() || line[0] == '*' || line[0] == '.') {
-            // Skip comments, control cards, and empty lines
+        if (line.empty() || line[0] == '*') {
+            // Skip comments, and empty lines
             continue;
+        }
+
+        if (line[0] == '.') {
+            // Control logic
+            std::stringstream line_ss(line);
+            std::string card_type;
+            line_ss >> card_type;
+
+            if (card_type == ".AC") {
+                _analysis_info.analysis_type = AnalysisInfo::AC;
+
+                // The next word should be the frequency.
+                std::string freq_str;
+                line_ss >> freq_str;
+                if (!freq_str.empty()) {
+                    _analysis_info.ac_frequency = parseValue(freq_str);
+                } else {
+                    std::cerr << "Warning: .AC card found but no frequency specified." << std::endl;
+                }
+            } else if (card_type == ".TRAN") {
+                _analysis_info.analysis_type = AnalysisInfo::TRAN;
+
+                std::string step_str, stop_str;
+                line_ss >> step_str >> stop_str;
+
+                if (!step_str.empty()) {
+                    _analysis_info.tran_time_step = parseValue(step_str);
+                }
+                if (!stop_str.empty()) {
+                    _analysis_info.tran_stop_time = parseValue(stop_str);
+                }
+            }
+
+            continue; 
         }
 
         std::stringstream line_ss(line);
@@ -92,11 +126,35 @@ void Circuit::parseNetlist(const std::string& netlist_content) {
                     break;
                 case 'V':
                     line_ss >> name >> n1_str >> n2_str >> val_str;
-                    addVoltageSource(name, parseValue(val_str), std::stoi(n1_str), std::stoi(n2_str));
+                    // Check if the value is a function definition
+                    if (val_str.rfind("SIN(", 0) == 0 /* || other funcs */) {
+                        // 1. Create the source component with a placeholder value
+                        addVoltageSource(name, 0, std::stoi(n1_str), std::stoi(n2_str));
+                        // 2. Get a pointer to the component we just added
+                        auto* source_ptr = dynamic_cast<VoltageSource*>(_components.back().get());
+                        // 3. Use the factory to create the function object
+                        auto time_func = createTimeFunction(val_str);
+                        // 4. Inject the function into the component
+                        if (source_ptr && time_func) {
+                            source_ptr->setTimeFunction(std::move(time_func));
+                        }
+                    } else {
+                        // If not a function, it's a simple DC value
+                        addVoltageSource(name, parseValue(val_str), std::stoi(n1_str), std::stoi(n2_str));
+                    }
                     break;
                 case 'I':
                     line_ss >> name >> n1_str >> n2_str >> val_str;
-                    addCurrentSource(name, parseValue(val_str), std::stoi(n1_str), std::stoi(n2_str));
+                    if (val_str.rfind("SIN(", 0) == 0) {
+                        addCurrentSource(name, 0, std::stoi(n1_str), std::stoi(n2_str));
+                        auto* source_ptr = dynamic_cast<CurrentSource*>(_components.back().get());
+                        auto time_func = createTimeFunction(val_str);
+                        if (source_ptr && time_func) {
+                            source_ptr->setTimeFunction(std::move(time_func));
+                        }
+                    } else {
+                        addCurrentSource(name, parseValue(val_str), std::stoi(n1_str), std::stoi(n2_str));
+                    }
                     break;
                 case 'C':
                     line_ss >> name >> n1_str >> n2_str >> val_str;

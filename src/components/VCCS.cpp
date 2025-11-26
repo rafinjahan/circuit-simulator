@@ -40,3 +40,7 @@ void VCCS::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega, const
         if (nc_minus != 0) { A(n_minus - 1, nc_minus - 1) += g; }
     }
 }
+
+void VCCS::stampTRAN(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map, double h) const {
+    stampDC(A, z, name_map);
+}

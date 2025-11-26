@@ -54,3 +54,7 @@ void CCVS::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega, const
     
     A(idx, control_idx) -= h;
 }
+
+void CCVS::stampTRAN(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map, double h) const {
+    stampDC(A, z, name_map);
+}

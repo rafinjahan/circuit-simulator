@@ -1,66 +1,118 @@
 #include <iostream>
 #include <string>
 #include <vector>
-#include <iomanip> // For std::fixed and std::setprecision
+#include <iomanip>
+#include <complex>
+#include <cmath>
 
 #include "Circuit.hpp"
 #include "MNASolver.hpp"
+#include "AnalysisInfo.hpp"
 
-int main() {
-    // Define the circuit using an ngspice-compatible netlist format.
+void print_dc_results(const Circuit& circuit, const Eigen::VectorXd& solution) {
+    std::cout << "\n--- DC Simulation Results ---" << std::endl;
+    std::cout << std::fixed << std::setprecision(4);
+
+    const int num_nodes = circuit.getNodeCount();
+
+    // Print node voltages
+    for (int i = 0; i < num_nodes; ++i) {
+        std::cout << "V(" << (i + 1) << "): " << solution(i) << " V" << std::endl;
+    }
+
+    // Print currents through components that have them
+    int current_idx_offset = num_nodes;
+    for (const auto& comp : circuit.getComponents()) {
+        // Use dynamic_cast to check if the component is one of the types
+        // that introduces an unknown current.
+        if (dynamic_cast<VoltageSource*>(comp.get()) ||
+            dynamic_cast<Inductor*>(comp.get()) ||
+            dynamic_cast<VCVS*>(comp.get()) ||
+            dynamic_cast<CCVS*>(comp.get())) {
+            
+            std::cout << "I(" << comp->getName() << "): " 
+                      << solution(current_idx_offset++) << " A" << std::endl;
+        }
+    }
+}
+
+void print_ac_results(const Circuit& circuit, const Eigen::VectorXcd& solution, double frequency) {
+    std::cout << "\n--- AC Simulation Results at " << frequency << " Hz ---" << std::endl;
+    std::cout << std::fixed << std::setprecision(4);
+
+    const int num_nodes = circuit.getNodeCount();
+
+    // Print node voltages (Magnitude and Phase)
+    for (int i = 0; i < num_nodes; ++i) {
+        const std::complex<double>& v = solution(i);
+        double mag = std::abs(v);
+        double phase = std::arg(v) * 180.0 / M_PI;
+        std::cout << "V(" << (i + 1) << "):  Mag = " << mag << " V, Phase = " << phase << " deg" << std::endl;
+    }
+
+    // Print currents (Magnitude and Phase)
+    int current_idx_offset = num_nodes;
+    for (const auto& comp : circuit.getComponents()) {
+        if (dynamic_cast<VoltageSource*>(comp.get()) ||
+            dynamic_cast<Inductor*>(comp.get()) ||
+            dynamic_cast<VCVS*>(comp.get()) ||
+            dynamic_cast<CCVS*>(comp.get())) {
+
+            const std::complex<double>& i = solution(current_idx_offset++);
+            double mag = std::abs(i);
+            double phase = std::arg(i) * 180.0 / M_PI;
+            std::cout << "I(" << comp->getName() << "):  Mag = " << mag << " A, Phase = " << phase << " deg" << std::endl;
+        }
+    }
+}
+
+void simulate_and_print(const std::string& title, const std::string& netlist) {
+    std::cout << "======================================================" << std::endl;
+    std::cout << "Running Simulation: " << title << std::endl;
+    std::cout << "======================================================" << std::endl;
+
+    Circuit circuit;
+    try {
+        circuit.parseNetlist(netlist);
+        std::cout << "Successfully parsed the netlist." << std::endl;
+
+        const auto& info = circuit.getAnalysisInfo();
+        switch (info.analysis_type) {
+            case AnalysisInfo::DC:
+                {
+                    Eigen::VectorXd solution = MNASolver::solveDC(circuit);
+                    print_dc_results(circuit, solution);
+                }
+                break;
+            case AnalysisInfo::AC:
+                {
+                    Eigen::VectorXcd solution = MNASolver::solveAC(circuit, info.ac_frequency);
+                    print_ac_results(circuit, solution, info.ac_frequency);
+                }
+                break;
+            case AnalysisInfo::TRAN:
+                break;
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "\n*** ERROR during simulation: " << e.what() << " ***" << std::endl;
+    }
+    std::cout << "\n\n";
+}
+
+void run_falstad_dc_example() {
     const std::string netlist = R"(
-* Simple Test Circuit for DC Analysis (default example from falstad.com)
+* Simple RLC Test Circuit for DC Analysis
 V1 1 0 5V
 R1 1 2 10
 L1 1 3 1
 C1 2 3 15u
 R2 3 0 100
 )";
+    simulate_and_print("Falstad RLC DC Test", netlist);
+}
 
-    // Step 1: Create and parse the circuit
-    Circuit circuit;
-    try {
-        circuit.parseNetlist(netlist);
-        std::cout << "Successfully parsed the netlist." << std::endl;
-    } catch (const std::exception& e) {
-        std::cerr << "Error during parsing: " << e.what() << std::endl;
-        return 1;
-    }
-
-    // Step 2: Solve the circuit
-    try {
-        Eigen::VectorXd solution = MNASolver::solveDC(circuit);
-
-        // Step 3: Interpret and print the results
-        std::cout << "\n--- DC Simulation Results ---" << std::endl;
-        std::cout << std::fixed << std::setprecision(4);
-
-        // The solution vector 'x' contains node voltages first, then currents.
-        const int num_nodes = circuit.getNodeCount();
-
-        // Print node voltages
-        for (int i = 0; i < num_nodes; ++i) {
-            std::cout << "Voltage at Node " << (i + 1) << ": " << solution(i) << " V" << std::endl;
-        }
-        
-        // Print currents through voltage sources and inductors
-        std::vector<std::string> current_names;
-        for (const auto& comp : circuit.getComponents()) {
-            if (dynamic_cast<VoltageSource*>(comp.get()) || dynamic_cast<Inductor*>(comp.get())) {
-                current_names.push_back(comp->getName());
-            }
-        }
-        
-        int current_idx_offset = num_nodes;
-        for(size_t i = 0; i < current_names.size(); ++i) {
-             std::cout << "Current through " << current_names[i] << ": " 
-                       << solution(current_idx_offset + i) << " A" << std::endl;
-        }
-
-    } catch (const std::runtime_error& e) {
-        std::cerr << "\nRuntime Error during simulation: " << e.what() << std::endl;
-        return 1;
-    }
-
+int main() {
+    run_falstad_dc_example();
+    
     return 0;
 }

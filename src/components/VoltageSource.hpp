@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Component.hpp"
+#include "../functions/FunctionFactory.hpp"
 
 class VoltageSource : public Component {
 public:
@@ -10,6 +11,7 @@ public:
 
     void stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map) const override;
     void stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega, const std::map<std::string, int>& name_map) const override;
+    void stampTRAN(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map, double h) const override;
 
     // The solver will assign an index for the new current variable this
     // source introduces. This method allows the solver to inform the component
@@ -18,7 +20,13 @@ public:
     int getCurrentIndex() const { return _current_idx; }
     double getVoltage() const { return _voltage; }
 
+    // A "setter" for the parser to inject the time-varying behavior.
+    void setTimeFunction(std::unique_ptr<TimeVaryingFunction> func);
+    // A method for the solver to call at each time step.
+    void updateValue(double time);
+
 private:
     double _voltage;
     int _current_idx = -1; // Index for this source's current in the 'x' vector
+    std::unique_ptr<TimeVaryingFunction> _time_func;
 };

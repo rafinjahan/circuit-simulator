@@ -36,6 +36,8 @@ set(PROJECT_SOURCES
     src/components/CCVS.cpp
     src/components/VCCS.cpp
     src/components/VCVS.cpp
+    src/functions/SinFunction.cpp
+    src/functions/FunctionFactory.cpp
 )
 
 # --- Executable Target ---

@@ -13,6 +13,7 @@
 #include "components/VCVS.hpp"
 #include "components/CCCS.hpp"
 #include "components/CCVS.hpp"
+#include "AnalysisInfo.hpp"
 
 class Circuit {
 public:
@@ -42,6 +43,7 @@ public:
     const std::vector<std::unique_ptr<Component>>& getComponents() const {
         return _components;
     }
+    const AnalysisInfo& getAnalysisInfo() const { return _analysis_info; }
 
 private:
     void updateNodeCount(const std::vector<int>& nodes);
@@ -52,4 +54,5 @@ private:
     int _inductor_count = 0;
     int _vcvs_count = 0;
     int _ccvs_count = 0;
+    AnalysisInfo _analysis_info;
 };

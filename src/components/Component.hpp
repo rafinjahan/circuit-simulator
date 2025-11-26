@@ -22,6 +22,10 @@ public:
     // Pure virtual function for AC analysis (complex matrices).
     virtual void stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega, const std::map<std::string, int>& name_map) const = 0;
 
+    virtual void stampTRAN(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map, double h) const = 0;
+
+    virtual void updateState(const Eigen::VectorXd& x) {}
+
     // Getters
     const std::string& getName() const { return _name; }
     const std::vector<int>& getNodes() const { return _nodes; }

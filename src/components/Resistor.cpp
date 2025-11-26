@@ -33,3 +33,7 @@ void Resistor::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega, c
         A(n2 - 1, n1 - 1) -= g;
     }
 }
+
+void Resistor::stampTRAN(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map, double h) const {
+    stampDC(A, z, name_map);
+}

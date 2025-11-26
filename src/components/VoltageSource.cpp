@@ -50,3 +50,19 @@ void VoltageSource::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double ome
     // The voltage is treated as a complex number (phasor) with 0 phase.
     z(idx) += std::complex<double>(_voltage, 0.0);
 }
+
+void VoltageSource::stampTRAN(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map, double h) const {
+    stampDC(A, z, name_map);
+}
+
+void VoltageSource::setTimeFunction(std::unique_ptr<TimeVaryingFunction> func) {
+    _time_func = std::move(func);
+}
+
+void VoltageSource::updateValue(double time) {
+    // If this source has a time function...
+    if (_time_func) {
+        // ...update its internal value for the current time step.
+        _voltage = _time_func->getValue(time);
+    }
+}

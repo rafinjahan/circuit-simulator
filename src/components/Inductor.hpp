@@ -9,7 +9,9 @@ public:
 
     void stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map) const override;
     void stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega, const std::map<std::string, int>& name_map) const override;
-    
+    void stampTRAN(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map, double h) const override;
+
+    void updateState(const Eigen::VectorXd& x) override;
     // Like a voltage source, an inductor's current is an unknown variable.
     void setCurrentIndex(int index) { _current_idx = index; }
     int getCurrentIndex() const { return _current_idx; }
@@ -18,4 +20,5 @@ public:
 private:
     double _inductance;
     int _current_idx = -1;
+    double _prev_current = 0.0;
 };

@@ -33,3 +33,7 @@ void CCCS::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double omega, const
     if (n_plus != 0)  { A(n_plus - 1, control_idx) += f; }
     if (n_minus != 0) { A(n_minus - 1, control_idx) -= f; }
 }
+
+void CCCS::stampTRAN(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map, double h) const {
+    stampDC(A, z, name_map);
+}
