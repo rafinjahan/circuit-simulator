@@ -2719,10 +2719,8 @@ class App {
         int current_idx_offset = num_nodes;
         for (size_t i = 0; i < current_names.size(); ++i) {
           int idx = current_idx_offset + static_cast<int>(i);
-          std::complex<double> Isrc = 0.0;
-          if (idx < solution_.size()) {
-            Isrc = acSolution_(idx);
-          }
+          std::complex<double> Isrc = acSolution_(idx);
+
           // RMS magnitude
           double Isrc_rms = std::abs(Isrc) / std::sqrt(2.0);
           ImGui::Text("I_%s: %.4f A", current_names[i].c_str(), Isrc_rms);
