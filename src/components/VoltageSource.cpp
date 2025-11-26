@@ -1,3 +1,6 @@
+#define _USE_MATH_DEFINES
+#include <cmath>
+#include <complex>
 #include "VoltageSource.hpp"
 #include <stdexcept>
 
@@ -47,8 +50,15 @@ void VoltageSource::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z, double ome
     if (n_plus != 0)  { A(idx, n_plus - 1) += 1.0; }
     if (n_minus != 0) { A(idx, n_minus - 1) -= 1.0; }
     
-    // The voltage is treated as a complex number (phasor) with 0 phase.
-    z(idx) += std::complex<double>(_voltage, 0.0);
+    double phase_rad = _ac_phase * M_PI / 180.0;
+    std::complex<double> ac_val = std::polar(_ac_mag, phase_rad);
+
+    z(idx) += ac_val;
+}
+
+void VoltageSource::setAC(double mag, double phase) {
+    _ac_mag = mag;
+    _ac_phase = phase;
 }
 
 void VoltageSource::stampTRAN(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map, double h) const {

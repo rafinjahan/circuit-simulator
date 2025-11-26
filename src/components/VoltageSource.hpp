@@ -18,7 +18,9 @@ public:
     // of its index before stamping.
     void setCurrentIndex(int index) { _current_idx = index; }
     int getCurrentIndex() const { return _current_idx; }
-    double getVoltage() const { return _voltage; }
+    
+    double getVoltage() const { return _voltage; } // DC Voltage
+    void setAC(double mag, double phase);
 
     // A "setter" for the parser to inject the time-varying behavior.
     void setTimeFunction(std::unique_ptr<TimeVaryingFunction> func);
@@ -29,4 +31,8 @@ private:
     double _voltage;
     int _current_idx = -1; // Index for this source's current in the 'x' vector
     std::unique_ptr<TimeVaryingFunction> _time_func;
+
+    // AC Params
+    double _ac_mag = 0.0;
+    double _ac_phase = 0.0;
 };

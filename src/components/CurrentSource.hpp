@@ -14,6 +14,7 @@ public:
     void stampTRAN(Eigen::MatrixXd& A, Eigen::VectorXd& z, const std::map<std::string, int>& name_map, double h) const override;
 
     double getCurrent() const { return _current; }
+    void setAC(double mag, double phase);
 
     // A "setter" for the parser to inject the time-varying behavior.
     void setTimeFunction(std::unique_ptr<TimeVaryingFunction> func);
@@ -23,4 +24,8 @@ public:
 private:
     double _current;
     std::unique_ptr<TimeVaryingFunction> _time_func;
+
+    // AC Params
+    double _ac_mag = 0.0;
+    double _ac_phase = 0.0;
 };

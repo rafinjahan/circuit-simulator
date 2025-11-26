@@ -10,6 +10,7 @@
 #include "MNASolver.hpp"
 #include "AnalysisInfo.hpp"
 
+// Helper to print DC results
 void print_dc_results(const Circuit& circuit, const Eigen::VectorXd& solution) {
     std::cout << "\n--- DC Simulation Results ---" << std::endl;
     std::cout << std::fixed << std::setprecision(4);
@@ -37,37 +38,53 @@ void print_dc_results(const Circuit& circuit, const Eigen::VectorXd& solution) {
     }
 }
 
-void print_ac_results(const Circuit& circuit, const Eigen::VectorXcd& solution, double frequency) {
-    std::cout << "\n--- AC Simulation Results at " << frequency << " Hz ---" << std::endl;
-    std::cout << std::fixed << std::setprecision(4);
+// Helper to print AC Sweep results
+void print_ac_results(const Circuit& circuit, const std::vector<std::pair<double, Eigen::VectorXcd>>& results) {
+    std::string filename = "ac_results.csv";
+    std::ofstream outfile(filename);
 
-    const int num_nodes = circuit.getNodeCount();
+    std::cout << "\n--- AC Simulation Results ---" << std::endl;
+    std::cout << "Data saved to " << filename << std::endl;
 
-    // Print node voltages (Magnitude and Phase)
-    for (int i = 0; i < num_nodes; ++i) {
-        const std::complex<double>& v = solution(i);
-        double mag = std::abs(v);
-        double phase = std::arg(v) * 180.0 / M_PI;
-        std::cout << "V(" << (i + 1) << "):  Mag = " << mag << " V, Phase = " << phase << " deg" << std::endl;
+    // 1. Create CSV Header
+    outfile << "Freq(Hz),";
+    // Node voltages
+    for (int i = 0; i < circuit.getNodeCount(); ++i) {
+        outfile << "|V(" << (i + 1) << ")|,Ph(V" << (i + 1) << "),";
     }
-
-    // Print currents (Magnitude and Phase)
-    int current_idx_offset = num_nodes;
+    // Currents
+    std::map<int, std::string> current_idx_to_name;
     for (const auto& comp : circuit.getComponents()) {
-        if (dynamic_cast<VoltageSource*>(comp.get()) ||
-            dynamic_cast<Inductor*>(comp.get()) ||
-            dynamic_cast<VCVS*>(comp.get()) ||
-            dynamic_cast<CCVS*>(comp.get())) {
+        if (auto* c = dynamic_cast<VoltageSource*>(comp.get())) { current_idx_to_name[c->getCurrentIndex()] = "I(" + c->getName() + ")"; }
+        if (auto* c = dynamic_cast<Inductor*>(comp.get()))      { current_idx_to_name[c->getCurrentIndex()] = "I(" + c->getName() + ")"; }
+        if (auto* c = dynamic_cast<VCVS*>(comp.get()))          { current_idx_to_name[c->getCurrentIndex()] = "I(" + c->getName() + ")"; }
+        if (auto* c = dynamic_cast<CCVS*>(comp.get()))          { current_idx_to_name[c->getCurrentIndex()] = "I(" + c->getName() + ")"; }
+    }
+    for(const auto& pair : current_idx_to_name) {
+        outfile << "|" << pair.second << "|,Ph(" << pair.second << "),";
+    }
+    outfile << std::endl;
 
-            const std::complex<double>& i = solution(current_idx_offset++);
-            double mag = std::abs(i);
-            double phase = std::arg(i) * 180.0 / M_PI;
-            std::cout << "I(" << comp->getName() << "):  Mag = " << mag << " A, Phase = " << phase << " deg" << std::endl;
+    // 2. Write Data Rows
+    for (const auto& entry : results) {
+        double freq = entry.first;
+        const Eigen::VectorXcd& x = entry.second;
+
+        outfile << freq << ",";
+
+        // Loop through all unknowns in the solution vector
+        for (int i = 0; i < x.size(); ++i) {
+            double mag = std::abs(x(i));
+            double phase_rad = std::arg(x(i));
+            double phase_deg = phase_rad * 180.0 / M_PI;
+            
+            outfile << mag << "," << phase_deg << ",";
         }
+        outfile << std::endl;
     }
 }
 
-// A new helper function to print transient results to a CSV file
+// Helper to print TRAN analysis results
 void print_transient_results(const Circuit& circuit, const AnalysisInfo& info, const std::vector<Eigen::VectorXd>& results) {
     std::string filename = "transient_results.csv";
     std::ofstream outfile(filename);
@@ -126,8 +143,8 @@ void simulate_and_print(const std::string& title, const std::string& netlist) {
                 break;
             case AnalysisInfo::AC:
                 {
-                    Eigen::VectorXcd solution = MNASolver::solveAC(circuit, info.ac_frequency);
-                    print_ac_results(circuit, solution, info.ac_frequency);
+                    auto results = MNASolver::solveAC(circuit, info);
+                    print_ac_results(circuit, results);
                 }
                 break;
             case AnalysisInfo::TRAN:
@@ -158,7 +175,6 @@ R2 3 0 100
 void run_transient_rc_example() {
     const std::string netlist = R"(
 * RC Low-Pass Filter - Transient Analysis
-* Cutoff frequency is approx 159 Hz. We are driving it at 500 Hz.
 Vin 1 0 SIN(0 1 200000)
 R1 1 2 10k
 C1 2 0 1nF

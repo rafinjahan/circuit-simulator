@@ -84,35 +84,51 @@ void Circuit::parseNetlist(const std::string& netlist_content) {
             continue;
         }
 
+        // Control parsing
         if (line[0] == '.') {
-            // Control logic
             std::stringstream line_ss(line);
             std::string card_type;
             line_ss >> card_type;
 
+            // Transform to uppercase to be case-insensitive
+            std::transform(card_type.begin(), card_type.end(), card_type.begin(), ::toupper);
+
             if (card_type == ".AC") {
                 _analysis_info.analysis_type = AnalysisInfo::AC;
-
-                // The next word should be the frequency.
-                std::string freq_str;
-                line_ss >> freq_str;
-                if (!freq_str.empty()) {
-                    _analysis_info.ac_frequency = parseValue(freq_str);
-                } else {
-                    std::cerr << "Warning: .AC card found but no frequency specified." << std::endl;
+                
+                // Format: .AC [DEC/OCT/LIN] [POINTS] [START] [STOP]
+                // Example: .AC DEC 10 1 10k
+                std::string scale_str;
+                line_ss >> scale_str;
+                
+                // Detect Scale
+                std::transform(scale_str.begin(), scale_str.end(), scale_str.begin(), ::toupper);
+                if (scale_str == "DEC") _analysis_info.ac_scale = AnalysisInfo::DEC;
+                else if (scale_str == "OCT") _analysis_info.ac_scale = AnalysisInfo::OCT;
+                else if (scale_str == "LIN") _analysis_info.ac_scale = AnalysisInfo::LIN;
+                else {
+                    // Fallback if scale is missing (e.g. just ".AC 1k") - treat as single point LIN
+                    // This supports the legacy format slightly
+                    _analysis_info.ac_scale = AnalysisInfo::LIN;
+                    _analysis_info.ac_points = 1;
+                    _analysis_info.ac_start_freq = parseValue(scale_str); // Treat 1st arg as freq
+                    _analysis_info.ac_stop_freq = _analysis_info.ac_start_freq;
+                    continue; 
                 }
+
+                std::string pts, start, stop;
+                line_ss >> pts >> start >> stop;
+                
+                if (!pts.empty())   _analysis_info.ac_points = std::stoi(pts);
+                if (!start.empty()) _analysis_info.ac_start_freq = parseValue(start);
+                if (!stop.empty())  _analysis_info.ac_stop_freq = parseValue(stop);
+
             } else if (card_type == ".TRAN") {
                 _analysis_info.analysis_type = AnalysisInfo::TRAN;
-
                 std::string step_str, stop_str;
                 line_ss >> step_str >> stop_str;
-
-                if (!step_str.empty()) {
-                    _analysis_info.tran_time_step = parseValue(step_str);
-                }
-                if (!stop_str.empty()) {
-                    _analysis_info.tran_stop_time = parseValue(stop_str);
-                }
+                if (!step_str.empty()) _analysis_info.tran_time_step = parseValue(step_str);
+                if (!stop_str.empty()) _analysis_info.tran_stop_time = parseValue(stop_str);
             }
 
             continue; 
@@ -124,45 +140,82 @@ void Circuit::parseNetlist(const std::string& netlist_content) {
 
         try {
             switch (type) {
-                case 'R':
-                    line_ss >> name >> n1_str >> n2_str >> val_str;
-                    addResistor(name, parseValue(val_str), std::stoi(n1_str), std::stoi(n2_str));
-                    break;
                 case 'V':
-                    line_ss >> name >> n1_str >> n2_str;
-                    std::getline(line_ss, val_str);
-                    trim(val_str);
-                    // Check if the value is a function definition
-                    if (val_str.find('(') != std::string::npos) {
-                        // 1. Create the source component with a placeholder value
-                        addVoltageSource(name, 0, std::stoi(n1_str), std::stoi(n2_str));
-                        // 2. Get a pointer to the component we just added
-                        auto* source_ptr = dynamic_cast<VoltageSource*>(_components.back().get());
-                        // 3. Use the factory to create the function object
-                        auto time_func = createTimeFunction(val_str);
-                        // 4. Inject the function into the component
-                        if (source_ptr && time_func) {
-                            source_ptr->setTimeFunction(std::move(time_func));
+                    {
+                        line_ss >> name >> n1_str >> n2_str;
+                        std::getline(line_ss, val_str); // Read rest of line
+                        trim(val_str);
+
+                        // A. Look for AC definition
+                        double ac_mag = 0.0;
+                        double ac_phase = 0.0;
+                        size_t ac_pos = val_str.find("AC");
+                        
+                        if (ac_pos != std::string::npos) {
+                            // Parse the AC values after "AC"
+                            std::stringstream ac_ss(val_str.substr(ac_pos + 2));
+                            ac_ss >> ac_mag;
+                            // Attempt to read phase, default to 0 if missing
+                            if (!(ac_ss >> ac_phase)) ac_phase = 0.0;
+
+                            // Remove the AC part from the string so we can parse DC/TRAN
+                            val_str = val_str.substr(0, ac_pos);
+                            trim(val_str);
                         }
-                    } else {
-                        // If not a function, it's a simple DC value
-                        addVoltageSource(name, parseValue(val_str), std::stoi(n1_str), std::stoi(n2_str));
+
+                        // B. Create Component (Initial DC/TRAN setup)
+                        if (val_str.find('(') != std::string::npos) {
+                            // It's a time function (SIN, PULSE, etc)
+                            addVoltageSource(name, 0, std::stoi(n1_str), std::stoi(n2_str));
+                            auto* ptr = dynamic_cast<VoltageSource*>(_components.back().get());
+                            auto time_func = createTimeFunction(val_str);
+                            if (ptr && time_func) ptr->setTimeFunction(std::move(time_func));
+                        } else {
+                            // It's a simple DC value (or empty if line was just "V1 1 0 AC 1")
+                            double dc_val = val_str.empty() ? 0.0 : parseValue(val_str);
+                            addVoltageSource(name, dc_val, std::stoi(n1_str), std::stoi(n2_str));
+                        }
+
+                        // C. Apply AC values
+                        auto* ptr = dynamic_cast<VoltageSource*>(_components.back().get());
+                        if (ptr) ptr->setAC(ac_mag, ac_phase);
                     }
                     break;
                 case 'I':
-                    line_ss >> name >> n1_str >> n2_str;
-                    std::getline(line_ss, val_str);
-                    trim(val_str);
-                    if (val_str.find('(') != std::string::npos) {
-                        addCurrentSource(name, 0, std::stoi(n1_str), std::stoi(n2_str));
-                        auto* source_ptr = dynamic_cast<CurrentSource*>(_components.back().get());
-                        auto time_func = createTimeFunction(val_str);
-                        if (source_ptr && time_func) {
-                            source_ptr->setTimeFunction(std::move(time_func));
+                    {
+                        line_ss >> name >> n1_str >> n2_str;
+                        std::getline(line_ss, val_str);
+                        trim(val_str);
+
+                        double ac_mag = 0.0;
+                        double ac_phase = 0.0;
+                        size_t ac_pos = val_str.find("AC");
+                        
+                        if (ac_pos != std::string::npos) {
+                            std::stringstream ac_ss(val_str.substr(ac_pos + 2));
+                            ac_ss >> ac_mag;
+                            if (!(ac_ss >> ac_phase)) ac_phase = 0.0;
+                            val_str = val_str.substr(0, ac_pos);
+                            trim(val_str);
                         }
-                    } else {
-                        addCurrentSource(name, parseValue(val_str), std::stoi(n1_str), std::stoi(n2_str));
+
+                        if (val_str.find('(') != std::string::npos) {
+                            addCurrentSource(name, 0, std::stoi(n1_str), std::stoi(n2_str));
+                            auto* ptr = dynamic_cast<CurrentSource*>(_components.back().get());
+                            auto time_func = createTimeFunction(val_str);
+                            if (ptr && time_func) ptr->setTimeFunction(std::move(time_func));
+                        } else {
+                            double dc_val = val_str.empty() ? 0.0 : parseValue(val_str);
+                            addCurrentSource(name, dc_val, std::stoi(n1_str), std::stoi(n2_str));
+                        }
+
+                        auto* ptr = dynamic_cast<CurrentSource*>(_components.back().get());
+                        if (ptr) ptr->setAC(ac_mag, ac_phase);
                     }
+                    break;
+                case 'R':
+                    line_ss >> name >> n1_str >> n2_str >> val_str;
+                    addResistor(name, parseValue(val_str), std::stoi(n1_str), std::stoi(n2_str));
                     break;
                 case 'C':
                     line_ss >> name >> n1_str >> n2_str >> val_str;
