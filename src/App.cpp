@@ -1,11 +1,12 @@
 
+#include <dirent.h>    // For directory operations
+#include <pwd.h>       // For getpwuid()
+#include <sys/stat.h>  // For stat()
 #include <sys/wait.h>  // For waitpid()
 #include <unistd.h>    // For fork() and execlp()
-#include <dirent.h>    // For directory operations
-#include <sys/stat.h>  // For stat()
-#include <pwd.h>       // For getpwuid()
 
 #include <SFML/Graphics.hpp>
+#include <algorithm>  // For std::sort
 #include <cmath>
 #include <fstream>
 #include <map>
@@ -13,7 +14,8 @@
 #include <sstream>
 #include <string>
 #include <vector>
-#include <algorithm>   // For std::sort
+
+#include "Utils.hpp"
 
 #ifdef _WIN32
 #include <windows.h>  // For CreateProcessA()
@@ -941,12 +943,10 @@ class App {
       // Load a simple test circuit for quick testing
       const std::string testNetlist = R"(
       * Simple Test Circuit - Voltage Divider
-      VAC 3 0 330      
-      R2 3 2 1000
-      R1 1 0 1000
-      C1 1 0 1u
-      C2 2 1 10u
-      L1 1 0 1m
+      V1 1 0 12
+      R1 1 2 1k
+      R2 2 0 2k
+      R3 2 0 2k
       )";
       circuit.parseNetlist(testNetlist);
       printf("Test circuit loaded: V1=10V, R1=1kΩ, R2=2kΩ\n");
@@ -1163,7 +1163,7 @@ class App {
       ImGui::Text("Add Resistor");
       static char name[32] = "";
       static int nodeA = 0, nodeB = 0;
-      static float value = 1000.0f;
+      static char valueStr[32] = "1k";  // Default 1k ohm
       static int lastResistorCount = -1;
 
       // Dynamically generate next resistor name if needed
@@ -1192,11 +1192,11 @@ class App {
       for (int i = 0; name[i] != '\0'; ++i) {
         name[i] = toupper(name[i]);
       }
-      ImGui::InputFloat("Value (ohm)", &value);
+      ImGui::InputText("Value (ohm)", valueStr, 32);
 
       if (ImGui::Button("Add")) {
         // Circuit will be built when connections are made
-        printf("Created visual resistor %s with value %.6f\n", name, value);
+        printf("Created visual resistor %s with value %s\n", name, valueStr);
 
         // Add visual component to A4 canvas center
         ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
@@ -1207,7 +1207,7 @@ class App {
                     gridSpacing;
         ImVec2 gridCenter = ImVec2(snapX, snapY);
         VisualComponent resistor(name, "resistor", gridCenter);
-        resistor.value = value;
+        resistor.value = parseValue(valueStr);
 
         // Get node positions BEFORE creating component to check for
         // positionToWireCarryNodeNumber
@@ -1277,7 +1277,7 @@ class App {
       ImGui::Text("Add Inductor");
       static char name[32] = "";
       static int nodeA = 0, nodeB = 0;
-      static float value = 0.001f;
+      static char valueStr[32] = "1m";
       static int lastInductorCount = -1;
 
       int inductorCount = 0;
@@ -1297,11 +1297,11 @@ class App {
       for (int i = 0; name[i] != '\0'; ++i) {
         name[i] = toupper(name[i]);
       }
-      ImGui::InputFloat("Value (H)", &value);
+      ImGui::InputText("Value (H)", valueStr, 32);
 
       if (ImGui::Button("Add")) {
         // Circuit will be built when connections are made
-        printf("Created visual inductor %s with value %.6f\n", name, value);
+        printf("Created visual inductor %s with value %s\n", name, valueStr);
 
         // Add visual component to A4 canvas center, snapped to grid
         ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
@@ -1311,7 +1311,7 @@ class App {
                     gridSpacing;
         ImVec2 gridCenter = ImVec2(snapX, snapY);
         VisualComponent inductor(name, "inductor", gridCenter);
-        inductor.value = value;
+        inductor.value = parseValue(valueStr);
 
         // Get node positions BEFORE creating component to check for
         // positionToWireCarryNodeNumber
@@ -1372,7 +1372,7 @@ class App {
       ImGui::Text("Add Capacitor");
       static char name[32] = "";
       static int nodeA = 0, nodeB = 0;
-      static float value = 0.000001f;
+      static char valueStr[32] = "1u";
       static int lastCapacitorCount = -1;
 
       int capacitorCount = 0;
@@ -1392,12 +1392,11 @@ class App {
       for (int i = 0; name[i] != '\0'; ++i) {
         name[i] = toupper(name[i]);
       }
-      ImGui::InputFloat("Value (F)", &value);
+      ImGui::InputText("Value (F)", valueStr, 32);
 
       if (ImGui::Button("Add")) {
         // Circuit will be built when connections are made
-        printf("Created visual capacitor %s with value %.6f\n", name, value);
-
+        printf("Created visual capacitor %s with value %s\n", name, valueStr);
         // Add visual component to canvas, snapped to grid
         ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
         int snapX = ((int)(canvasCenter.x + gridSpacing / 2) / gridSpacing) *
@@ -1406,7 +1405,7 @@ class App {
                     gridSpacing;
         ImVec2 gridCenter = ImVec2(snapX, snapY);
         VisualComponent capacitor(name, "capacitor", gridCenter);
-        capacitor.value = value;
+        capacitor.value = parseValue(valueStr);
 
         // Get node positions BEFORE creating component to check for
         // positionToWireCarryNodeNumber
@@ -1469,7 +1468,7 @@ class App {
       ImGui::Text("Add Voltage Source");
       static char name[32] = "";
       static int nodeA = 0, nodeB = 0;
-      static float value = 5.0f;
+      static char valueStr[32] = "5";
       static int lastVoltageCount = -1;
 
       int voltageCount = 0;
@@ -1489,12 +1488,12 @@ class App {
       for (int i = 0; name[i] != '\0'; ++i) {
         name[i] = toupper(name[i]);
       }
-      ImGui::InputFloat("Value (V)", &value);
+      ImGui::InputText("Value (V)", valueStr, 32);
 
       if (ImGui::Button("Add")) {
         // Circuit will be built when connections are made
-        printf("Created visual voltage source %s with value %.6f\n", name,
-               value);
+        printf("Created visual voltage source %s with value %s\n", name,
+               valueStr);
 
         // Add visual component to canvas, snapped to grid
         ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
@@ -1504,7 +1503,7 @@ class App {
                     gridSpacing;
         ImVec2 gridCenter = ImVec2(snapX, snapY);
         VisualComponent voltageSource(name, "voltage_source", gridCenter);
-        voltageSource.value = value;
+        voltageSource.value = parseValue(valueStr);
 
         // Get node positions BEFORE creating component to check for
         // positionToWireCarryNodeNumber
@@ -1568,7 +1567,7 @@ class App {
       ImGui::Text("Add AC Voltage Source");
       static char name[32] = "";
       static int nodeA = 0, nodeB = 0;
-      static float value = 230.0f;
+      static char valueStr[32] = "230";
       static int lastACVoltageCount = -1;
 
       int acVoltageCount = 0;
@@ -1589,15 +1588,15 @@ class App {
         name[i] = toupper(name[i]);
       }
 
-      ImGui::InputFloat("Peak (V)", &value);
+      ImGui::InputText("Peak (V)", valueStr, 32);
 
       ImGui::Text("Default:");
       ImGui::Text("DC offset = 0.0V");
       ImGui::Text("Frequency = 50Hz");
 
       if (ImGui::Button("Add")) {
-        printf("Created visual AC voltage source %s with amplitude %.6f\n",
-               name, value);
+        printf("Created visual AC voltage source %s with amplitude %s\n", name,
+               valueStr);
 
         ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
         int snapX = ((int)(canvasCenter.x + gridSpacing / 2) / gridSpacing) *
@@ -1606,7 +1605,7 @@ class App {
                     gridSpacing;
         ImVec2 gridCenter = ImVec2(snapX, snapY);
         VisualComponent acVoltageSource(name, "ac_voltage_source", gridCenter);
-        acVoltageSource.value = value;
+        acVoltageSource.value = parseValue(valueStr);
 
         auto [nodeAPos, nodeBPos] = getComponentNodePositions(acVoltageSource);
 
@@ -1665,7 +1664,7 @@ class App {
       ImGui::Text("Add Const. DC Current Source");
       static char name[32] = "";
       static int nodeA = 0, nodeB = 0;
-      static float value = 1.0f;
+      static char valueStr[32] = "1";
       static int lastCurrentCount = -1;
 
       int currentCount = 0;
@@ -1681,12 +1680,12 @@ class App {
       }
 
       ImGui::InputText("Name", name, 32);
-      ImGui::InputFloat("Value (A)", &value);
+      ImGui::InputText("Value (A)", valueStr, 32);
 
       if (ImGui::Button("Add")) {
         // Circuit will be built when connections are made
-        printf("Created visual current source %s with value %.6f\n", name,
-               value);
+        printf("Created visual current source %s with value %s\n", name,
+               valueStr);
 
         // Add visual component to canvas, snapped to grid
         ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
@@ -1696,7 +1695,7 @@ class App {
                     gridSpacing;
         ImVec2 gridCenter = ImVec2(snapX, snapY);
         VisualComponent currentSource(name, "current_source", gridCenter);
-        currentSource.value = value;
+        currentSource.value = parseValue(valueStr);
 
         // Get node positions BEFORE creating component to check for
         // positionToWireCarryNodeNumber
@@ -2880,7 +2879,8 @@ class App {
     // Scan directory for files and subdirectories
 #ifdef _WIN32
     WIN32_FIND_DATAA findData;
-    HANDLE findHandle = FindFirstFileA((currentBrowsePath + "\\*").c_str(), &findData);
+    HANDLE findHandle =
+        FindFirstFileA((currentBrowsePath + "\\*").c_str(), &findData);
     if (findHandle != INVALID_HANDLE_VALUE) {
       do {
         if (findData.cFileName[0] == '.') continue;  // Skip hidden files
@@ -2952,13 +2952,14 @@ class App {
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(600, 500), ImGuiCond_Appearing);
 
-    if (ImGui::BeginPopupModal("Save Circuit", NULL, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (ImGui::BeginPopupModal("Save Circuit", NULL,
+                               ImGuiWindowFlags_AlwaysAutoResize)) {
       ImGui::Text("Current location: %s", currentBrowsePath.c_str());
       ImGui::Separator();
 
       // Directory/File browser
       ImGui::BeginChild("BrowserPane", ImVec2(550, 300), true);
-      
+
       // Show directories
       for (const auto& dir : browseDirectories) {
         std::string label = "[DIR] " + dir;
@@ -2998,7 +2999,8 @@ class App {
       // Filename input
       ImGui::Text("Filename:");
       ImGui::SameLine();
-      ImGui::InputText("##filename", saveFilenameBuffer, sizeof(saveFilenameBuffer));
+      ImGui::InputText("##filename", saveFilenameBuffer,
+                       sizeof(saveFilenameBuffer));
 
       ImGui::Spacing();
 
@@ -3047,13 +3049,14 @@ class App {
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(600, 500), ImGuiCond_Appearing);
 
-    if (ImGui::BeginPopupModal("Load Circuit", NULL, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (ImGui::BeginPopupModal("Load Circuit", NULL,
+                               ImGuiWindowFlags_AlwaysAutoResize)) {
       ImGui::Text("Current location: %s", currentBrowsePath.c_str());
       ImGui::Separator();
 
       // Directory/File browser
       ImGui::BeginChild("BrowserPaneLoad", ImVec2(550, 300), true);
-      
+
       // Show directories
       for (const auto& dir : browseDirectories) {
         std::string label = "[DIR] " + dir;
@@ -3081,7 +3084,8 @@ class App {
           if (ImGui::Selectable(file.c_str(), selectedFileName == file)) {
             selectedFileName = file;
             // Auto-populate filename field
-            strncpy(loadFilenameBuffer, file.c_str(), sizeof(loadFilenameBuffer) - 1);
+            strncpy(loadFilenameBuffer, file.c_str(),
+                    sizeof(loadFilenameBuffer) - 1);
           }
         }
       }
@@ -3095,7 +3099,8 @@ class App {
       // Filename input
       ImGui::Text("Filename:");
       ImGui::SameLine();
-      ImGui::InputText("##filename_load", loadFilenameBuffer, sizeof(loadFilenameBuffer));
+      ImGui::InputText("##filename_load", loadFilenameBuffer,
+                       sizeof(loadFilenameBuffer));
 
       ImGui::Spacing();
 
@@ -3248,19 +3253,27 @@ class App {
     // Professional dark theme colors
     colors[ImGuiCol_Text] = ImVec4(0.95f, 0.95f, 0.95f, 1.00f);
     colors[ImGuiCol_TextDisabled] = ImVec4(0.50f, 0.50f, 0.50f, 1.00f);
-    colors[ImGuiCol_WindowBg] = ImVec4(0.15f, 0.15f, 0.15f, 0.94f);
-    colors[ImGuiCol_ChildBg] = ImVec4(0.18f, 0.18f, 0.18f, 1.00f);
-    colors[ImGuiCol_PopupBg] = ImVec4(0.12f, 0.12f, 0.12f, 0.94f);
+    colors[ImGuiCol_WindowBg] =
+        ImVec4(0.20f, 0.25f, 0.30f, 0.94f);  // Changed: Light blue-gray
+    colors[ImGuiCol_ChildBg] =
+        ImVec4(0.22f, 0.27f, 0.32f, 1.00f);  // Changed: Light blue-gray
+    colors[ImGuiCol_PopupBg] =
+        ImVec4(0.18f, 0.23f, 0.28f, 1.00f);  // Changed: Light blue-gray
     colors[ImGuiCol_Border] = ImVec4(0.30f, 0.30f, 0.30f, 0.50f);
     colors[ImGuiCol_BorderShadow] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
-    colors[ImGuiCol_FrameBg] = ImVec4(0.20f, 0.20f, 0.20f, 0.54f);
-    colors[ImGuiCol_FrameBgHovered] = ImVec4(0.30f, 0.30f, 0.30f, 0.40f);
-    colors[ImGuiCol_FrameBgActive] = ImVec4(0.35f, 0.35f, 0.35f, 0.67f);
-    colors[ImGuiCol_TitleBg] = ImVec4(0.12f, 0.12f, 0.12f, 1.00f);
-    colors[ImGuiCol_TitleBgActive] = ImVec4(0.15f, 0.15f, 0.15f, 1.00f);
+    colors[ImGuiCol_FrameBg] =
+        ImVec4(0.24f, 0.29f, 0.34f, 0.54f);  // Changed: Light blue-gray
+    colors[ImGuiCol_FrameBgHovered] = ImVec4(0.30f, 0.35f, 0.40f, 0.40f);
+    colors[ImGuiCol_FrameBgActive] = ImVec4(0.35f, 0.40f, 0.45f, 0.67f);
+    colors[ImGuiCol_TitleBg] =
+        ImVec4(0.18f, 0.23f, 0.28f, 1.00f);  // Changed: Light blue-gray
+    colors[ImGuiCol_TitleBgActive] =
+        ImVec4(0.20f, 0.25f, 0.30f, 1.00f);  // Changed: Light blue-gray
     colors[ImGuiCol_TitleBgCollapsed] = ImVec4(0.00f, 0.00f, 0.00f, 0.51f);
-    colors[ImGuiCol_MenuBarBg] = ImVec4(0.14f, 0.14f, 0.14f, 1.00f);
-    colors[ImGuiCol_ScrollbarBg] = ImVec4(0.12f, 0.12f, 0.12f, 0.53f);
+    colors[ImGuiCol_MenuBarBg] =
+        ImVec4(0.18f, 0.23f, 0.28f, 1.00f);  // Changed: Light blue-gray
+    colors[ImGuiCol_ScrollbarBg] =
+        ImVec4(0.16f, 0.21f, 0.26f, 0.53f);  // Changed: Light blue-gray
     colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.31f, 0.31f, 0.31f, 1.00f);
     colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.41f, 0.41f, 0.41f, 1.00f);
     colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(0.51f, 0.51f, 0.51f, 1.00f);
