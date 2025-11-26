@@ -1,6 +1,9 @@
 
 #include <sys/wait.h>  // For waitpid()
 #include <unistd.h>    // For fork() and execlp()
+#include <dirent.h>    // For directory operations
+#include <sys/stat.h>  // For stat()
+#include <pwd.h>       // For getpwuid()
 
 #include <SFML/Graphics.hpp>
 #include <cmath>
@@ -10,6 +13,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <algorithm>   // For std::sort
 
 #ifdef _WIN32
 #include <windows.h>  // For CreateProcessA()
@@ -209,6 +213,12 @@ class App {
   bool showLoadDialog = false;
   bool showExportNetlistDialog = false;
   bool showImportNetlistDialog = false;
+
+  // File browser state for Save/Load dialogs
+  std::string currentBrowsePath = "";
+  std::vector<std::string> browseDirectories;
+  std::vector<std::string> browseFiles;
+  std::string selectedFileName = "circuit.cir";
 
   // Node connection system for automatic circuit analysis
   struct NodeConnection {
@@ -2856,27 +2866,140 @@ class App {
   }
 
   /**
-   * Renders the Save Circuit dialog
+   * Refreshes the file browser with directories and files in currentBrowsePath
+   */
+  void refreshFileBrowser() {
+    browseDirectories.clear();
+    browseFiles.clear();
+
+    // Add parent directory option if not at root
+    if (currentBrowsePath != "/" && !currentBrowsePath.empty()) {
+      browseDirectories.push_back("..");
+    }
+
+    // Scan directory for files and subdirectories
+#ifdef _WIN32
+    WIN32_FIND_DATAA findData;
+    HANDLE findHandle = FindFirstFileA((currentBrowsePath + "\\*").c_str(), &findData);
+    if (findHandle != INVALID_HANDLE_VALUE) {
+      do {
+        if (findData.cFileName[0] == '.') continue;  // Skip hidden files
+        if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+          browseDirectories.push_back(findData.cFileName);
+        } else {
+          browseFiles.push_back(findData.cFileName);
+        }
+      } while (FindNextFileA(findHandle, &findData));
+      FindClose(findHandle);
+    }
+#else
+    DIR* dir = opendir(currentBrowsePath.c_str());
+    if (dir) {
+      struct dirent* entry;
+      struct stat statbuf;
+      while ((entry = readdir(dir)) != nullptr) {
+        if (entry->d_name[0] == '.') continue;  // Skip hidden files
+        std::string fullPath = currentBrowsePath + "/" + entry->d_name;
+        if (stat(fullPath.c_str(), &statbuf) == 0) {
+          if (S_ISDIR(statbuf.st_mode)) {
+            browseDirectories.push_back(entry->d_name);
+          } else {
+            browseFiles.push_back(entry->d_name);
+          }
+        }
+      }
+      closedir(dir);
+    }
+#endif
+
+    // Sort both lists
+    std::sort(browseDirectories.begin(), browseDirectories.end());
+    std::sort(browseFiles.begin(), browseFiles.end());
+  }
+
+  /**
+   * Gets the home directory path for the current user
+   */
+  std::string getHomePath() {
+#ifdef _WIN32
+    const char* home = getenv("USERPROFILE");
+    return home ? home : "C:\\";
+#else
+    const char* home = getenv("HOME");
+    if (home) return home;
+    // Fallback: try to get from pwd.h
+    uid_t uid = getuid();
+    struct passwd* pw = getpwuid(uid);
+    return pw ? pw->pw_dir : "/";
+#endif
+  }
+
+  /**
+   * Renders the Save Circuit dialog with file browser
    */
   void renderSaveDialog() {
     if (showSaveDialog) {
       ImGui::OpenPopup("Save Circuit");
       showSaveDialog = false;
+      // Initialize file browser on first open
+      if (currentBrowsePath.empty()) {
+        currentBrowsePath = getHomePath();
+        refreshFileBrowser();
+      }
     }
 
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(600, 500), ImGuiCond_Appearing);
 
-    if (ImGui::BeginPopupModal("Save Circuit", NULL,
-                               ImGuiWindowFlags_AlwaysAutoResize)) {
-      ImGui::Text("Enter filename to save circuit:");
-      ImGui::Spacing();
+    if (ImGui::BeginPopupModal("Save Circuit", NULL, ImGuiWindowFlags_AlwaysAutoResize)) {
+      ImGui::Text("Current location: %s", currentBrowsePath.c_str());
+      ImGui::Separator();
 
-      ImGui::InputText("Filename", saveFilenameBuffer,
-                       sizeof(saveFilenameBuffer));
+      // Directory/File browser
+      ImGui::BeginChild("BrowserPane", ImVec2(550, 300), true);
+      
+      // Show directories
+      for (const auto& dir : browseDirectories) {
+        std::string label = "[DIR] " + dir;
+        if (ImGui::Selectable(label.c_str(), false)) {
+          if (dir == "..") {
+            // Go to parent directory
+            size_t lastSlash = currentBrowsePath.rfind('/');
+            if (lastSlash != std::string::npos && lastSlash > 0) {
+              currentBrowsePath = currentBrowsePath.substr(0, lastSlash);
+            }
+          } else {
+            // Enter subdirectory
+            if (currentBrowsePath.back() != '/') {
+              currentBrowsePath += '/';
+            }
+            currentBrowsePath += dir;
+          }
+          refreshFileBrowser();
+        }
+      }
+
+      // Show .cir files
+      for (const auto& file : browseFiles) {
+        if (file.find(".cir") != std::string::npos) {
+          if (ImGui::Selectable(file.c_str(), selectedFileName == file)) {
+            selectedFileName = file;
+          }
+        }
+      }
+
+      ImGui::EndChild();
 
       ImGui::Spacing();
       ImGui::Separator();
+      ImGui::Spacing();
+
+      // Filename input
+      ImGui::Text("Filename:");
+      ImGui::SameLine();
+      ImGui::InputText("##filename", saveFilenameBuffer, sizeof(saveFilenameBuffer));
+
       ImGui::Spacing();
 
       if (ImGui::Button("Save", ImVec2(120, 0))) {
@@ -2885,8 +3008,14 @@ class App {
         if (filename.find(".cir") == std::string::npos) {
           filename += ".cir";
         }
-        saveCircuitToFile(filename);
-        currentFilename = filename;
+        // Construct full path
+        std::string fullPath = currentBrowsePath;
+        if (fullPath.back() != '/') {
+          fullPath += '/';
+        }
+        fullPath += filename;
+        saveCircuitToFile(fullPath);
+        currentFilename = fullPath;
         ImGui::CloseCurrentPopup();
       }
 
@@ -2907,21 +3036,67 @@ class App {
     if (showLoadDialog) {
       ImGui::OpenPopup("Load Circuit");
       showLoadDialog = false;
+      // Initialize file browser on first open
+      if (currentBrowsePath.empty()) {
+        currentBrowsePath = getHomePath();
+        refreshFileBrowser();
+      }
     }
 
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(600, 500), ImGuiCond_Appearing);
 
-    if (ImGui::BeginPopupModal("Load Circuit", NULL,
-                               ImGuiWindowFlags_AlwaysAutoResize)) {
-      ImGui::Text("Enter filename to load circuit:");
-      ImGui::Spacing();
+    if (ImGui::BeginPopupModal("Load Circuit", NULL, ImGuiWindowFlags_AlwaysAutoResize)) {
+      ImGui::Text("Current location: %s", currentBrowsePath.c_str());
+      ImGui::Separator();
 
-      ImGui::InputText("Filename", loadFilenameBuffer,
-                       sizeof(loadFilenameBuffer));
+      // Directory/File browser
+      ImGui::BeginChild("BrowserPaneLoad", ImVec2(550, 300), true);
+      
+      // Show directories
+      for (const auto& dir : browseDirectories) {
+        std::string label = "[DIR] " + dir;
+        if (ImGui::Selectable(label.c_str(), false)) {
+          if (dir == "..") {
+            // Go to parent directory
+            size_t lastSlash = currentBrowsePath.rfind('/');
+            if (lastSlash != std::string::npos && lastSlash > 0) {
+              currentBrowsePath = currentBrowsePath.substr(0, lastSlash);
+            }
+          } else {
+            // Enter subdirectory
+            if (currentBrowsePath.back() != '/') {
+              currentBrowsePath += '/';
+            }
+            currentBrowsePath += dir;
+          }
+          refreshFileBrowser();
+        }
+      }
+
+      // Show .cir files
+      for (const auto& file : browseFiles) {
+        if (file.find(".cir") != std::string::npos) {
+          if (ImGui::Selectable(file.c_str(), selectedFileName == file)) {
+            selectedFileName = file;
+            // Auto-populate filename field
+            strncpy(loadFilenameBuffer, file.c_str(), sizeof(loadFilenameBuffer) - 1);
+          }
+        }
+      }
+
+      ImGui::EndChild();
 
       ImGui::Spacing();
       ImGui::Separator();
+      ImGui::Spacing();
+
+      // Filename input
+      ImGui::Text("Filename:");
+      ImGui::SameLine();
+      ImGui::InputText("##filename_load", loadFilenameBuffer, sizeof(loadFilenameBuffer));
+
       ImGui::Spacing();
 
       if (ImGui::Button("Load", ImVec2(120, 0))) {
@@ -2930,8 +3105,14 @@ class App {
         if (filename.find(".cir") == std::string::npos) {
           filename += ".cir";
         }
-        loadCircuitFromFile(filename);
-        currentFilename = filename;
+        // Construct full path
+        std::string fullPath = currentBrowsePath;
+        if (fullPath.back() != '/') {
+          fullPath += '/';
+        }
+        fullPath += filename;
+        loadCircuitFromFile(fullPath);
+        currentFilename = fullPath;
         ImGui::CloseCurrentPopup();
       }
 
