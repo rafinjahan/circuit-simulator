@@ -1,4 +1,7 @@
 
+#include <sys/wait.h>  // For waitpid()
+#include <unistd.h>    // For fork() and execlp()
+
 #include <SFML/Graphics.hpp>
 #include <cmath>
 #include <fstream>
@@ -7,6 +10,10 @@
 #include <sstream>
 #include <string>
 #include <vector>
+
+#ifdef _WIN32
+#include <windows.h>  // For CreateProcessA()
+#endif
 
 #include "Circuit.hpp"
 #include "MNASolver.hpp"
@@ -780,14 +787,37 @@ class App {
     if (ImGui::BeginMainMenuBar()) {
       if (ImGui::BeginMenu("File")) {
         if (ImGui::MenuItem("New")) {
-// new button open new circuit simulator window
-// Launch a new instance of the circuit simulator application
+          // Launch a new instance of the circuit simulator application
+          // (non-blocking)
 #ifdef _WIN32
-          system("./build/circuit-simulator.exe");
+          // Use CreateProcessA on Windows for non-blocking execution
+          STARTUPINFOA si = {};
+          PROCESS_INFORMATION pi = {};
+          CreateProcessA(nullptr, (LPSTR) "build/circuit-simulator.exe",
+                         nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE, nullptr,
+                         nullptr, &si, &pi);
+          if (pi.hProcess) CloseHandle(pi.hProcess);
+          if (pi.hThread) CloseHandle(pi.hThread);
 #elif __APPLE__
-          system("./build/circuit-simulator");
+          // Use fork/exec on macOS for non-blocking execution
+          pid_t pid = fork();
+          if (pid == 0) {
+            // Child process
+            execlp("./build/circuit-simulator", "./build/circuit-simulator",
+                   nullptr);
+            _exit(1);
+          }
+          // Parent continues without waiting
 #else
-          system("./build/circuit-simulator");
+          // Linux: use fork/exec for non-blocking execution
+          pid_t pid = fork();
+          if (pid == 0) {
+            // Child process
+            execlp("./build/circuit-simulator", "./build/circuit-simulator",
+                   nullptr);
+            _exit(1);
+          }
+          // Parent continues without waiting
 #endif
         }
         if (ImGui::MenuItem("Open")) {
