@@ -106,6 +106,9 @@ class App {
   bool showGraph;
   bool wireMode;
   bool isDrawingWire;
+  bool openEditPopupFromCanvas =
+      false;  // Flag to open ResistorPopup from canvas context
+  bool isEditPopupCurrentlyOpen = false;  // Track if edit popup is open
   ImVec2 wireStart;
   struct WireEndpoint {
     Component* comp = nullptr;
@@ -1071,12 +1074,12 @@ class App {
 
     renderComponentButtons();
 
-    // Show current selection count
-    if (!selectedComponents.empty() || !selectedWires.empty()) {
-      ImGui::Separator();
-      ImGui::Text("Selected: %d components, %d wires",
-                  (int)selectedComponents.size(), (int)selectedWires.size());
-    }
+    // // Show current selection count
+    // if (!selectedComponents.empty() || !selectedWires.empty()) {
+    //   ImGui::Separator();
+    //   ImGui::Text("Selected: %d components, %d wires",
+    //               (int)selectedComponents.size(), (int)selectedWires.size());
+    // }
 
     // Restore original colors and spacing
     ImGui::PopStyleColor(3);  // Pop button colors
@@ -1797,6 +1800,64 @@ class App {
         ImGui::CloseCurrentPopup();
       }
       ImGui::EndPopup();
+    }
+  }
+
+  /**
+   * Renders the component edit popup when right-clicking on a component
+   * This must be called from the main update() function, not from
+   * renderSimpleToolbar()
+   */
+  void renderComponentEditPopup() {
+    // Check if we should open the popup from canvas right-click
+    if (openEditPopupFromCanvas) {
+      ImGui::OpenPopup("Component Edit");
+      openEditPopupFromCanvas = false;
+      isEditPopupCurrentlyOpen = true;
+    }
+
+    if (ImGui::BeginPopupModal("Component Edit", nullptr,
+                               ImGuiWindowFlags_AlwaysAutoResize)) {
+      isEditPopupCurrentlyOpen = true;  // Popup is open this frame
+
+      if (selectedComponentIndex >= 0 &&
+          selectedComponentIndex < visualComponents.size()) {
+        VisualComponent& comp = visualComponents[selectedComponentIndex];
+
+        ImGui::Text("Edit Component: %s", comp.name.c_str());
+        ImGui::Separator();
+
+        // Component type (read-only)
+        ImGui::Text("Type: %s", comp.type.c_str());
+
+        // Component name
+        static char compName[64];
+        snprintf(compName, sizeof(compName), "%s", comp.name.c_str());
+        if (ImGui::InputText("Name##comp", compName, sizeof(compName))) {
+          comp.name = compName;
+        }
+
+        // Component value
+        ImGui::InputFloat("Value", &comp.value);
+
+        ImGui::Separator();
+
+        // Buttons
+        if (ImGui::Button("Update", ImVec2(120, 0))) {
+          printf("Updated component %s\n", comp.name.c_str());
+          ImGui::CloseCurrentPopup();
+          isEditPopupCurrentlyOpen = false;
+        }
+
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(120, 0))) {
+          ImGui::CloseCurrentPopup();
+          isEditPopupCurrentlyOpen = false;
+        }
+      }
+      ImGui::EndPopup();
+    } else {
+      isEditPopupCurrentlyOpen = false;  // Popup is not open
     }
   }
 
@@ -2776,6 +2837,10 @@ class App {
     renderMenuBar();        // Top menu (File, Edit, Window, Help)
     renderSimpleToolbar();  // Toolbar with settings and component buttons
     // Component bar removed - canvas now uses full left space
+
+    // Render component edit popup BEFORE canvas so click checks can detect it
+    renderComponentEditPopup();
+
     renderCanvas();        // Main canvas area with grid and components
     renderMeasurements();  // Right sidebar with simulation results
     renderGraphWindow();   // Separate moveable/resizable graph window
@@ -3176,6 +3241,22 @@ class App {
       handleComponentSelection(canvasRelativePos, drawList, canvasPos);
     }
 
+    // // Handle right-click on components
+    // if (mouseInCanvas && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+    //   ImVec2 canvasRelativePos =
+    //       ImVec2(mousePos.x - canvasPos.x, mousePos.y - canvasPos.y);
+    //   int rightClickedComponent = getComponentAtPosition(canvasRelativePos);
+
+    //   if (rightClickedComponent >= 0 &&
+    //       rightClickedComponent < visualComponents.size()) {
+    //     ImGui::OpenPopup("ResistorPopup");
+    //     selectedComponentIndex = rightClickedComponent;
+    //     printf("Right-clicked on component %d at (%.1f, %.1f)\n",
+    //            rightClickedComponent, canvasRelativePos.x,
+    //            canvasRelativePos.y);
+    //   }
+    // }
+
     // Handle dragging of selected components (only if not dragging label)
     if (draggingLabelIndex == -1) {
       // Pass screen coordinates to handleComponentDragging for proper drag
@@ -3504,16 +3585,18 @@ class App {
       return;
     }
 
-    // Handle Delete key to delete selected items
-    if (ImGui::IsKeyPressed(ImGuiKey_Delete) ||
-        ImGui::IsKeyPressed(ImGuiKey_Backspace) ||
-        (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_X))) {
+    // Handle Delete key to delete selected items (but not if edit popup is
+    // open)
+    if ((ImGui::IsKeyPressed(ImGuiKey_Delete) ||
+         ImGui::IsKeyPressed(ImGuiKey_Backspace) ||
+         (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_X))) &&
+        !isEditPopupCurrentlyOpen) {
       deleteSelectedItems();
       return;
     }
 
     // Left mouse button pressed
-    // But only if mouse is not over the graph window
+    // But only if mouse is not over the graph window or the edit popup
     bool isOverGraphWindowClick = false;
     ImGuiWindow* graphWindowClick =
         ImGui::FindWindowByName("AC Analysis Graph");
@@ -3522,8 +3605,9 @@ class App {
           ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
     }
 
+    // Only block canvas clicks if the ComponentEditPopup is currently open
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
-        !isOverGraphWindowClick) {
+        !isOverGraphWindowClick && !isEditPopupCurrentlyOpen) {
       int clickedComponent = getComponentAtPosition(mousePos);
 
       if (clickedComponent >= 0) {
@@ -3593,8 +3677,9 @@ class App {
       }
     }
 
-    // Right mouse button pressed - open edit popup for component
-    // But only if mouse is not over the graph window
+    // Right mouse button pressed - open edit popup or resistor popup
+    // But only if mouse is not over the graph window and no popup is already
+    // open
     bool isOverGraphWindowRight = false;
     ImGuiWindow* graphWindowRight =
         ImGui::FindWindowByName("AC Analysis Graph");
@@ -3603,32 +3688,12 @@ class App {
           ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
     }
 
+    // Don't process right-click if ComponentEditPopup is already open
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) &&
-        !isOverGraphWindowRight) {
-      // Open the edit popup
-      if (ImGui::BeginPopup("ResistorPopup")) {
-        ImGui::Text("Add Resistor");
-        static char name[32] = "";
-        static float value = 1000.0f;
-
-        ImGui::InputText("Name", name, 32);
-        // Force name to uppercase
-        for (int i = 0; name[i] != '\0'; ++i) {
-          name[i] = toupper(name[i]);
-        }
-
-        ImGui::InputFloat("Value (ohm)", &value);
-
-        if (ImGui::Button("Add")) {
-          ImGui::CloseCurrentPopup();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel")) {
-          ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndPopup();
-      }
-      printf("Right-clicked on component to open edit popup\n");
+        !isOverGraphWindowRight && !isEditPopupCurrentlyOpen) {
+      // Right-click on canvas - set flag to open edit popup
+      openEditPopupFromCanvas = true;
+      printf("Right-clicked on canvas - flagging edit popup to open\n");
     }
 
     // Handle drag selection rectangle
@@ -5130,15 +5195,15 @@ class App {
     if (comp.value != 0.0f) {
       char valueBuffer[32];
       if (comp.type == "resistor") {
-        snprintf(valueBuffer, sizeof(valueBuffer), "%.0fOHM", comp.value);
+        snprintf(valueBuffer, sizeof(valueBuffer), "%.0f OHM", comp.value);
       } else if (comp.type == "capacitor") {
-        snprintf(valueBuffer, sizeof(valueBuffer), "%.2eF", comp.value);
+        snprintf(valueBuffer, sizeof(valueBuffer), "%.2e F", comp.value);
       } else if (comp.type == "inductor") {
-        snprintf(valueBuffer, sizeof(valueBuffer), "%.3fH", comp.value);
+        snprintf(valueBuffer, sizeof(valueBuffer), "%.3f H", comp.value);
       } else if (comp.type == "voltage_source") {
-        snprintf(valueBuffer, sizeof(valueBuffer), "%.1fV", comp.value);
+        snprintf(valueBuffer, sizeof(valueBuffer), "%.1f V", comp.value);
       } else if (comp.type == "current_source") {
-        snprintf(valueBuffer, sizeof(valueBuffer), "%.3fA", comp.value);
+        snprintf(valueBuffer, sizeof(valueBuffer), "%.3f A", comp.value);
       } else {
         snprintf(valueBuffer, sizeof(valueBuffer), "%.2f", comp.value);
       }
