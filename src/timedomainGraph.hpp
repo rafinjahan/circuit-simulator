@@ -25,22 +25,45 @@ class TimeDomainGraph {
    * @param circuit Reference to the circuit for component information
    * @param num_nodes Total number of nodes in the circuit
    */
-  TimeDomainGraph(const Eigen::VectorXcd& acSolution, const Circuit& circuit,
-                  int num_nodes);
+  TimeDomainGraph()
+      : acSolution_(nullptr),
+        dcSolution_(nullptr),
+        circuit_(nullptr),
+        num_nodes_(0) {};
+
+  /**
+   * Renders the DC time-domain graph visualization
+   * Includes controls for node selection
+   * Creates ImPlot graph showing voltage vs time
+   */
+  void renderNodeVoltageGraphDC();
+
+  /**
+   * Renders the DC time-domain graph visualization
+   * Includes controls for voltage source current selection
+   * Creates ImPlot graph showing current vs time
+   */
+  void renderVoltageSourceCurrentGraphDC();
 
   /**
    * Renders the AC time-domain graph visualization
    * Includes controls for node selection
    * Creates ImPlot graph showing voltage vs time
    */
-  void renderNodeVoltageGraph();
+  void renderNodeVoltageGraphAC();
 
   /**
    * Renders the AC time-domain graph visualization
    * Includes controls for voltage source current selection
    * Creates ImPlot graph showing current vs time
    */
-  void renderVoltageSourceCurrentGraph();
+  void renderVoltageSourceCurrentGraphAC();
+
+  /**
+   * Set the DC solution to render
+   * Should be called after each AC analysis run
+   */
+  void setDCsolution(const Eigen::VectorXd& dcSolution);
 
   /**
    * Set the AC solution to render
@@ -60,16 +83,18 @@ class TimeDomainGraph {
 
  private:
   const Eigen::VectorXcd* acSolution_;
+  const Eigen::VectorXd* dcSolution_;
   const Circuit* circuit_;
   int num_nodes_;
 
   // UI state variables
-  int nodeToPlot_;
+  int nodeToPlot_ = 1;
   int currentToPlot_ = 0;
-  float freqHz_ = 50.0f;  // frequency in Hz
-  float t0_;              // start time (s)
-  int periods_ = 2;       // number of periods to show
-  int samples_;           // number of samples
+  float freqHz_ = 50.0f;    // frequency in Hz
+  double t0_ = 0.0f;        // start time (s)
+  int periods_ = 2;         // number of periods to show
+  double duration_ = 0.1f;  // duration of the time window (s)
+  int samples_ = 400;       // number of samples
 
   /**
    * Generates time-domain samples from phasor representation

@@ -85,7 +85,7 @@ class App {
     loadComponentImages();
 
     // Initialize graph renderer
-    graph_ = new TimeDomainGraph(acSolution_, circuit, 0);
+    graph_ = new TimeDomainGraph();
   }
 
   ~App() {
@@ -890,13 +890,7 @@ class App {
           system(("xdg-open " + url).c_str());
 #endif
         }
-        // Add instructions for selection and deletion
-        ImGui::Separator();
-        ImGui::Text("Selection:");
-        ImGui::TextWrapped("- Drag to select area");
-        ImGui::TextWrapped("- Ctrl+Click for multi-select");
-        ImGui::TextWrapped("- Del/Backspace to remove");
-        ImGui::TextWrapped("- ESC to clear selection");
+
         ImGui::EndMenu();
       }
 
@@ -2728,18 +2722,35 @@ class App {
     }
 
     int num_nodes = circuit.getNodeCount();
+
+    if (isDCMode && solution_.size() >= num_nodes) {
+      // Create a separate, moveable, resizable window for the graph
+      ImGui::SetNextWindowSize(ImVec2(600, 400), ImGuiCond_FirstUseEver);
+      ImGui::SetNextWindowPos(ImVec2(300, 150), ImGuiCond_FirstUseEver);
+
+      if (ImGui::Begin("Node Voltage Graph", &showGraphForNodeVolt,
+                       ImGuiWindowFlags_NoCollapse)) {
+        // Update graph with current DC solution
+        graph_->setDCsolution(solution_);
+        graph_->setCircuit(circuit);
+        graph_->setNumNodes(num_nodes);
+        graph_->renderNodeVoltageGraphDC();
+      }
+      ImGui::End();
+    }
+
     if (isACMode && acSolution_.size() >= num_nodes) {
       // Create a separate, moveable, resizable window for the graph
       ImGui::SetNextWindowSize(ImVec2(600, 400), ImGuiCond_FirstUseEver);
       ImGui::SetNextWindowPos(ImVec2(300, 150), ImGuiCond_FirstUseEver);
 
-      if (ImGui::Begin("Node Voltages Graph", &showGraphForNodeVolt,
+      if (ImGui::Begin("Node Voltage Graph", &showGraphForNodeVolt,
                        ImGuiWindowFlags_NoCollapse)) {
         // Update graph with current AC solution
         graph_->setACsolution(acSolution_);
         graph_->setCircuit(circuit);
         graph_->setNumNodes(num_nodes);
-        graph_->renderNodeVoltageGraph();
+        graph_->renderNodeVoltageGraphAC();
       }
       ImGui::End();
     }
@@ -2751,19 +2762,38 @@ class App {
     }
 
     int num_nodes = circuit.getNodeCount();
+
+    if (isDCMode && solution_.size() >= num_nodes) {
+      // Create a separate, moveable, resizable window for the graph
+      ImGui::SetNextWindowSize(ImVec2(600, 400), ImGuiCond_FirstUseEver);
+      ImGui::SetNextWindowPos(ImVec2(300, 150), ImGuiCond_FirstUseEver);
+
+      if (ImGui::Begin("Voltage Source Current Graph",
+                       &showGraphForVoltageSourceCurrent,
+                       ImGuiWindowFlags_NoCollapse)) {
+        // Update graph with current DC solution
+        graph_->setDCsolution(solution_);
+        graph_->setCircuit(circuit);
+        graph_->setNumNodes(num_nodes);
+        graph_->renderVoltageSourceCurrentGraphDC();
+      }
+
+      ImGui::End();
+    }
+
     if (isACMode && acSolution_.size() >= num_nodes) {
       // Create a separate, moveable, resizable window for the graph
       ImGui::SetNextWindowSize(ImVec2(600, 400), ImGuiCond_FirstUseEver);
       ImGui::SetNextWindowPos(ImVec2(300, 150), ImGuiCond_FirstUseEver);
 
-      if (ImGui::Begin("Voltage Source Currents Graph",
+      if (ImGui::Begin("Voltage Source Current Graph",
                        &showGraphForVoltageSourceCurrent,
                        ImGuiWindowFlags_NoCollapse)) {
         // Update graph with current AC solution
         graph_->setACsolution(acSolution_);
         graph_->setCircuit(circuit);
         graph_->setNumNodes(num_nodes);
-        graph_->renderVoltageSourceCurrentGraph();
+        graph_->renderVoltageSourceCurrentGraphAC();
       }
       ImGui::End();
     }
