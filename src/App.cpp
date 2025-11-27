@@ -27,6 +27,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "implot.h"
+#include "theme.hpp"
 #include "timedomainGraph.hpp"
 
 /**
@@ -58,7 +59,8 @@ class App {
         measureMean(false),
         measureMax(false),
         measureMin(false),
-        showGraph(false),
+        showGraphForNodeVolt(false),
+        showGraphForVoltageSourceCurrent(false),
         wireMode(false),
         nodeVoltagesFound(false),
         isDrawingWire(false) {
@@ -74,7 +76,7 @@ class App {
     ImGuiIO& io = ImGui::GetIO();
     arialFont = io.FontDefault;
 
-    setProfessionalTheme();
+    Theme::setProfessionalTheme();
 
     windowSize = ImVec2(window.getSize().x, window.getSize().y);
 
@@ -116,7 +118,8 @@ class App {
   bool isDCMode = false;  // Flag for DC analysis mode
   bool isACMode = false;  // Flag for AC analysis mode
   bool measureMin;
-  bool showGraph;
+  bool showGraphForNodeVolt;
+  bool showGraphForVoltageSourceCurrent;
   bool wireMode;
   bool isDrawingWire;
   bool openEditPopupFromCanvas =
@@ -930,11 +933,14 @@ class App {
         ImGuiCol_ButtonActive,
         ImVec4(0.3f, 0.6f, 0.9f, 1.0f));  // Darker blue when clicked
 
-    if (ImGui::Button("Settings", ImVec2(buttonWidth, buttonHeight))) {
-      ImGui::OpenPopup("SettingsPopup");
+    if (ImGui::Button("Graph", ImVec2(buttonWidth, buttonHeight))) {
+      ImGui::OpenPopup("GraphPopup");
     }
-    if (ImGui::BeginPopup("SettingsPopup")) {
-      ImGui::MenuItem("Show Graph", nullptr, &showGraph);
+    if (ImGui::BeginPopup("GraphPopup")) {
+      ImGui::MenuItem("Time-domain: Node Voltages", nullptr,
+                      &showGraphForNodeVolt);
+      ImGui::MenuItem("Time-domain: Voltage Source Currents", nullptr,
+                      &showGraphForVoltageSourceCurrent);
       ImGui::EndPopup();
     }
 
@@ -2607,12 +2613,11 @@ class App {
   }
 
   /**
-   * Renders the right sidebar showing simulation measurements and results.
-   * Displays node voltages, component currents, and analysis graphs.
-   * Content depends on measurement options selected in settings.
+   * Displays nodes voltages, voltage sources currents graphs.
+   * Content depends on options selected in settings.
    */
-  void renderGraphWindow() {
-    if (!showGraph || !graph_) {
+  void renderNodeVoltageGraphWindow() {
+    if (!showGraphForNodeVolt || !graph_) {
       return;
     }
 
@@ -2622,13 +2627,37 @@ class App {
       ImGui::SetNextWindowSize(ImVec2(600, 400), ImGuiCond_FirstUseEver);
       ImGui::SetNextWindowPos(ImVec2(300, 150), ImGuiCond_FirstUseEver);
 
-      if (ImGui::Begin("AC Analysis Graph", &showGraph,
+      if (ImGui::Begin("Node Voltages Graph", &showGraphForNodeVolt,
                        ImGuiWindowFlags_NoCollapse)) {
         // Update graph with current AC solution
         graph_->setACsolution(acSolution_);
         graph_->setCircuit(circuit);
         graph_->setNumNodes(num_nodes);
-        graph_->renderACGraph();
+        graph_->renderNodeVoltageGraph();
+      }
+      ImGui::End();
+    }
+  }
+
+  void renderVoltageSourceCurrentGraphWindow() {
+    if (!showGraphForVoltageSourceCurrent || !graph_) {
+      return;
+    }
+
+    int num_nodes = circuit.getNodeCount();
+    if (isACMode && acSolution_.size() >= num_nodes) {
+      // Create a separate, moveable, resizable window for the graph
+      ImGui::SetNextWindowSize(ImVec2(600, 400), ImGuiCond_FirstUseEver);
+      ImGui::SetNextWindowPos(ImVec2(300, 150), ImGuiCond_FirstUseEver);
+
+      if (ImGui::Begin("Voltage Source Currents Graph",
+                       &showGraphForVoltageSourceCurrent,
+                       ImGuiWindowFlags_NoCollapse)) {
+        // Update graph with current AC solution
+        graph_->setACsolution(acSolution_);
+        graph_->setCircuit(circuit);
+        graph_->setNumNodes(num_nodes);
+        graph_->renderVoltageSourceCurrentGraph();
       }
       ImGui::End();
     }
@@ -2855,7 +2884,10 @@ class App {
 
     renderCanvas();        // Main canvas area with grid and components
     renderMeasurements();  // Right sidebar with simulation results
-    renderGraphWindow();   // Separate moveable/resizable graph window
+
+    // Separate moveable/resizable graph window
+    renderNodeVoltageGraphWindow();
+    renderVoltageSourceCurrentGraphWindow();
 
     // Render file dialogs
     renderSaveDialog();
@@ -3130,99 +3162,6 @@ class App {
       ImGui::EndPopup();
     }
   }
-  // /**
-  //  * Renders the Export Netlist dialog
-  //  */
-  // void renderExportNetlistDialog() {
-  //   if (showExportNetlistDialog) {
-  //     ImGui::OpenPopup("Export Netlist");
-  //     showExportNetlistDialog = false;
-  //   }
-
-  //   ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-  //   ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-
-  //   if (ImGui::BeginPopupModal("Export Netlist", NULL,
-  //                              ImGuiWindowFlags_AlwaysAutoResize)) {
-  //     ImGui::Text("Export circuit as SPICE netlist:");
-  //     ImGui::Spacing();
-
-  //     ImGui::InputText("Filename", exportNetlistBuffer,
-  //                      sizeof(exportNetlistBuffer));
-
-  //     ImGui::Spacing();
-  //     ImGui::Separator();
-  //     ImGui::Spacing();
-
-  //     if (ImGui::Button("Export", ImVec2(120, 0))) {
-  //       std::string filename = std::string(exportNetlistBuffer);
-  //       // Add .net extension if not present
-  //       if (filename.find(".net") == std::string::npos &&
-  //           filename.find(".sp") == std::string::npos &&
-  //           filename.find(".cir") == std::string::npos) {
-  //         filename += ".net";
-  //       }
-  //       exportNetlist(filename);
-  //       ImGui::CloseCurrentPopup();
-  //     }
-
-  //     ImGui::SameLine();
-
-  //     if (ImGui::Button("Cancel", ImVec2(120, 0))) {
-  //       ImGui::CloseCurrentPopup();
-  //     }
-
-  //     ImGui::EndPopup();
-  //   }
-  // }
-
-  // /**
-  //  * Renders the Import Netlist dialog
-  //  */
-  // void renderImportNetlistDialog() {
-  //   if (showImportNetlistDialog) {
-  //     ImGui::OpenPopup("Import Netlist");
-  //     showImportNetlistDialog = false;
-  //   }
-
-  //   ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-  //   ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-
-  //   if (ImGui::BeginPopupModal("Import Netlist", NULL,
-  //                              ImGuiWindowFlags_AlwaysAutoResize)) {
-  //     ImGui::Text("Import SPICE netlist file:");
-  //     ImGui::Spacing();
-
-  //     ImGui::InputText("Filename", importNetlistBuffer,
-  //                      sizeof(importNetlistBuffer));
-
-  //     ImGui::Spacing();
-  //     ImGui::Text("Note: This will replace your current circuit!");
-  //     ImGui::Spacing();
-  //     ImGui::Separator();
-  //     ImGui::Spacing();
-
-  //     if (ImGui::Button("Import", ImVec2(120, 0))) {
-  //       std::string filename = std::string(importNetlistBuffer);
-  //       // Add .net extension if not present
-  //       if (filename.find(".net") == std::string::npos &&
-  //           filename.find(".sp") == std::string::npos &&
-  //           filename.find(".cir") == std::string::npos) {
-  //         filename += ".net";
-  //       }
-  //       importNetlist(filename);
-  //       ImGui::CloseCurrentPopup();
-  //     }
-
-  //     ImGui::SameLine();
-
-  //     if (ImGui::Button("Cancel", ImVec2(120, 0))) {
-  //       ImGui::CloseCurrentPopup();
-  //     }
-
-  //     ImGui::EndPopup();
-  //   }
-  // }
 
   /**
    * Main render function - draws the entire application frame.
@@ -3241,99 +3180,6 @@ class App {
     }
 
     window.display();
-  }
-
-  /**
-   * Sets up professional dark theme for ImGui interface
-   */
-  void setProfessionalTheme() {
-    ImGuiStyle& style = ImGui::GetStyle();
-    ImVec4* colors = style.Colors;
-
-    // Professional dark theme colors
-    colors[ImGuiCol_Text] = ImVec4(0.95f, 0.95f, 0.95f, 1.00f);
-    colors[ImGuiCol_TextDisabled] = ImVec4(0.50f, 0.50f, 0.50f, 1.00f);
-    colors[ImGuiCol_WindowBg] =
-        ImVec4(0.20f, 0.25f, 0.30f, 0.94f);  // Changed: Light blue-gray
-    colors[ImGuiCol_ChildBg] =
-        ImVec4(0.22f, 0.27f, 0.32f, 1.00f);  // Changed: Light blue-gray
-    colors[ImGuiCol_PopupBg] =
-        ImVec4(0.18f, 0.23f, 0.28f, 1.00f);  // Changed: Light blue-gray
-    colors[ImGuiCol_Border] = ImVec4(0.30f, 0.30f, 0.30f, 0.50f);
-    colors[ImGuiCol_BorderShadow] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
-    colors[ImGuiCol_FrameBg] =
-        ImVec4(0.24f, 0.29f, 0.34f, 0.54f);  // Changed: Light blue-gray
-    colors[ImGuiCol_FrameBgHovered] = ImVec4(0.30f, 0.35f, 0.40f, 0.40f);
-    colors[ImGuiCol_FrameBgActive] = ImVec4(0.35f, 0.40f, 0.45f, 0.67f);
-    colors[ImGuiCol_TitleBg] =
-        ImVec4(0.18f, 0.23f, 0.28f, 1.00f);  // Changed: Light blue-gray
-    colors[ImGuiCol_TitleBgActive] =
-        ImVec4(0.20f, 0.25f, 0.30f, 1.00f);  // Changed: Light blue-gray
-    colors[ImGuiCol_TitleBgCollapsed] = ImVec4(0.00f, 0.00f, 0.00f, 0.51f);
-    colors[ImGuiCol_MenuBarBg] =
-        ImVec4(0.18f, 0.23f, 0.28f, 1.00f);  // Changed: Light blue-gray
-    colors[ImGuiCol_ScrollbarBg] =
-        ImVec4(0.16f, 0.21f, 0.26f, 0.53f);  // Changed: Light blue-gray
-    colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.31f, 0.31f, 0.31f, 1.00f);
-    colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.41f, 0.41f, 0.41f, 1.00f);
-    colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(0.51f, 0.51f, 0.51f, 1.00f);
-    colors[ImGuiCol_CheckMark] = ImVec4(0.26f, 0.59f, 0.98f, 1.00f);
-    colors[ImGuiCol_SliderGrab] = ImVec4(0.24f, 0.52f, 0.88f, 1.00f);
-    colors[ImGuiCol_SliderGrabActive] = ImVec4(0.26f, 0.59f, 0.98f, 1.00f);
-    colors[ImGuiCol_Button] = ImVec4(0.26f, 0.59f, 0.98f, 0.40f);
-    colors[ImGuiCol_ButtonHovered] = ImVec4(0.26f, 0.59f, 0.98f, 1.00f);
-    colors[ImGuiCol_ButtonActive] = ImVec4(0.06f, 0.53f, 0.98f, 1.00f);
-    colors[ImGuiCol_Header] = ImVec4(0.26f, 0.59f, 0.98f, 0.31f);
-    colors[ImGuiCol_HeaderHovered] = ImVec4(0.26f, 0.59f, 0.98f, 0.80f);
-    colors[ImGuiCol_HeaderActive] = ImVec4(0.26f, 0.59f, 0.98f, 1.00f);
-    colors[ImGuiCol_Separator] = ImVec4(0.43f, 0.43f, 0.50f, 0.50f);
-    colors[ImGuiCol_SeparatorHovered] = ImVec4(0.10f, 0.40f, 0.75f, 0.78f);
-    colors[ImGuiCol_SeparatorActive] = ImVec4(0.10f, 0.40f, 0.75f, 1.00f);
-    colors[ImGuiCol_ResizeGrip] = ImVec4(0.26f, 0.59f, 0.98f, 0.20f);
-    colors[ImGuiCol_ResizeGripHovered] = ImVec4(0.26f, 0.59f, 0.98f, 0.67f);
-    colors[ImGuiCol_ResizeGripActive] = ImVec4(0.26f, 0.59f, 0.98f, 0.95f);
-    colors[ImGuiCol_Tab] = ImVec4(0.18f, 0.35f, 0.58f, 0.86f);
-    colors[ImGuiCol_TabHovered] = ImVec4(0.26f, 0.59f, 0.98f, 0.80f);
-    colors[ImGuiCol_TabActive] = ImVec4(0.20f, 0.41f, 0.68f, 1.00f);
-    colors[ImGuiCol_TabUnfocused] = ImVec4(0.07f, 0.10f, 0.15f, 0.97f);
-    colors[ImGuiCol_TabUnfocusedActive] = ImVec4(0.14f, 0.26f, 0.42f, 1.00f);
-    colors[ImGuiCol_PlotLines] = ImVec4(0.61f, 0.61f, 0.61f, 1.00f);
-    colors[ImGuiCol_PlotLinesHovered] = ImVec4(1.00f, 0.43f, 0.35f, 1.00f);
-    colors[ImGuiCol_PlotHistogram] = ImVec4(0.90f, 0.70f, 0.00f, 1.00f);
-    colors[ImGuiCol_PlotHistogramHovered] = ImVec4(1.00f, 0.60f, 0.00f, 1.00f);
-    colors[ImGuiCol_TableHeaderBg] = ImVec4(0.19f, 0.19f, 0.20f, 1.00f);
-    colors[ImGuiCol_TableBorderStrong] = ImVec4(0.31f, 0.31f, 0.35f, 1.00f);
-    colors[ImGuiCol_TableBorderLight] = ImVec4(0.23f, 0.23f, 0.25f, 1.00f);
-    colors[ImGuiCol_TableRowBg] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
-    colors[ImGuiCol_TableRowBgAlt] = ImVec4(1.00f, 1.00f, 1.00f, 0.06f);
-    colors[ImGuiCol_TextSelectedBg] = ImVec4(0.26f, 0.59f, 0.98f, 0.35f);
-    colors[ImGuiCol_DragDropTarget] = ImVec4(1.00f, 1.00f, 0.00f, 0.90f);
-    colors[ImGuiCol_NavHighlight] = ImVec4(0.26f, 0.59f, 0.98f, 1.00f);
-    colors[ImGuiCol_NavWindowingHighlight] = ImVec4(1.00f, 1.00f, 1.00f, 0.70f);
-    colors[ImGuiCol_NavWindowingDimBg] = ImVec4(0.80f, 0.80f, 0.80f, 0.20f);
-    colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.80f, 0.80f, 0.80f, 0.35f);
-
-    // Professional styling
-    style.WindowRounding = 5.0f;
-    style.ChildRounding = 3.0f;
-    style.FrameRounding = 3.0f;
-    style.PopupRounding = 3.0f;
-    style.ScrollbarRounding = 3.0f;
-    style.GrabRounding = 3.0f;
-    style.TabRounding = 3.0f;
-    style.WindowBorderSize = 1.0f;
-    style.ChildBorderSize = 1.0f;
-    style.PopupBorderSize = 1.0f;
-    style.FrameBorderSize = 0.0f;
-    style.TabBorderSize = 0.0f;
-    style.WindowPadding = ImVec2(8.0f, 8.0f);
-    style.FramePadding = ImVec2(8.0f, 4.0f);
-    style.ItemSpacing = ImVec2(8.0f, 4.0f);
-    style.ItemInnerSpacing = ImVec2(4.0f, 4.0f);
-    style.TouchExtraPadding = ImVec2(0.0f, 0.0f);
-    style.IndentSpacing = 21.0f;
-    style.ScrollbarSize = 14.0f;
-    style.GrabMinSize = 10.0f;
   }
 
   /**

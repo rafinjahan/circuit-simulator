@@ -30,10 +30,17 @@ class TimeDomainGraph {
 
   /**
    * Renders the AC time-domain graph visualization
-   * Includes controls for node selection, time window, and frequency
+   * Includes controls for node selection
    * Creates ImPlot graph showing voltage vs time
    */
-  void renderACGraph();
+  void renderNodeVoltageGraph();
+
+  /**
+   * Renders the AC time-domain graph visualization
+   * Includes controls for voltage source current selection
+   * Creates ImPlot graph showing current vs time
+   */
+  void renderVoltageSourceCurrentGraph();
 
   /**
    * Set the AC solution to render
@@ -59,10 +66,10 @@ class TimeDomainGraph {
   // UI state variables
   int nodeToPlot_;
   int currentToPlot_ = 0;
-  float freqHz_;
-  float t0_;     // start time (s)
-  int periods_;  // number of periods to show
-  int samples_;  // number of samples
+  float freqHz_ = 50.0f;  // frequency in Hz
+  float t0_;              // start time (s)
+  int periods_ = 2;       // number of periods to show
+  int samples_;           // number of samples
 
   /**
    * Generates time-domain samples from phasor representation

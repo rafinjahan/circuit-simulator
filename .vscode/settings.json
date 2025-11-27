@@ -85,7 +85,11 @@
     "algorithm": "cpp"
   },
   "cSpell.words": [
+    "currentplot",
     "Eigen",
+    "Ipeak",
+    "Iphasor",
+    "Irms",
     "phasor",
     "SFML",
     "solu",

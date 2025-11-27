@@ -114,6 +114,7 @@ set(PROJECT_SOURCES
     src/Circuit.cpp
     src/timedomainGraph.cpp
     src/MNASolver.cpp
+    src/theme.cpp
     src/components/Resistor.cpp
     src/components/Capacitor.cpp
     src/components/Inductor.cpp
