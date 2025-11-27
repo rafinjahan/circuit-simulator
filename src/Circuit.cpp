@@ -41,12 +41,16 @@ void Circuit::addACVoltageSource(const std::string& name, double v, int n1,
   _vsource_count++;
 }
 
-void Circuit::addCurrentSource(const std::string& name, double i, int n1,
-                               int n2) {
-  _components.push_back(std::make_unique<CurrentSource>(name, i, n1, n2));
+void Circuit::addDCCurrentSource(const std::string& name, double i, int n1,
+                                 int n2) {
+  _components.push_back(std::make_unique<DCCurrentSource>(name, i, n1, n2));
   updateNodeCount(n1, n2);
 }
-
+void Circuit::addACCurrentSource(const std::string& name, double i, int n1,
+                                 int n2) {
+  _components.push_back(std::make_unique<ACCurrentSource>(name, i, n1, n2));
+  updateNodeCount(n1, n2);
+}
 // --- Public Method for Netlist Parsing ---
 void Circuit::parseNetlist(const std::string& netlist_content) {
   std::stringstream ss(netlist_content);
@@ -113,8 +117,8 @@ void Circuit::parseNetlist(const std::string& netlist_content) {
         case 'I': {  // Current source
           std::string name = token;
           line_ss >> n1_str >> n2_str >> val_str;
-          addCurrentSource(name, parseValue(val_str), std::stoi(n1_str),
-                           std::stoi(n2_str));
+          addDCCurrentSource(name, parseValue(val_str), std::stoi(n1_str),
+                             std::stoi(n2_str));
           break;
         }
         case 'C': {  // Capacitor

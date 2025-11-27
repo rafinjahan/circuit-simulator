@@ -1,6 +1,6 @@
-#include "CurrentSource.hpp"
+#include "DCCurrentSource.hpp"
 
-void CurrentSource::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const {
+void DCCurrentSource::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const {
   const int n_minus = _nodes[0];
   const int n_plus = _nodes[1];
 
@@ -12,8 +12,8 @@ void CurrentSource::stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const {
   }
 }
 
-void CurrentSource::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z,
-                            double /*omega*/) const {
+void DCCurrentSource::stampAC(Eigen::MatrixXcd& A, Eigen::VectorXcd& z,
+                              double /*omega*/) const {
   // Constant DC current source has zero AC small-signal value.
   // No contribution to A or z in AC analysis.
   (void)A;

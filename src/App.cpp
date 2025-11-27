@@ -273,7 +273,9 @@ class App {
       }
     } else if (componentType == "voltage_source" ||
                componentType == "ac_voltage_source" ||
-               componentType == "current_source" || componentType == "ground") {
+               componentType == "dc_current_source" ||
+               componentType == "ac_current_source" ||
+               componentType == "ground") {
       return ImVec2(-80, -10);
     }
     return ImVec2(0, -25);
@@ -1129,8 +1131,9 @@ class App {
         {"inductor", "Inductor", true, "InductorPopup"},
         {"capacitor", "Capacitor", true, "CapacitorPopup"},
         {"voltage_source", "Voltage\nSource", true, "VoltagePopup"},
-        {"ac_voltage_source", "AC Voltage\nSource", true, "ACVoltagePopup"},
-        {"current_source", "Current\nSource", true, "CurrentPopup"},
+        {"ac_voltage_source", "AC\nVoltage\nSource", true, "ACVoltagePopup"},
+        {"dc_current_source", "DC\nCurrent\nSource", true, "DCCurrentPopup"},
+        {"ac_current_source", "AC\nCurrent\nSource", true, "ACCurrentPopup"},
         {"ground", "GND", false, "GNDPopup"},
         {"wire", "W", false, ""}};  // Wire uses text button only};
 
@@ -1593,7 +1596,6 @@ class App {
       for (int i = 0; name[i] != '\0'; ++i) {
         name[i] = toupper(name[i]);
       }
-
       ImGui::InputText("Peak (V)", valueStr, 32);
 
       ImGui::Text("Default:");
@@ -1666,16 +1668,16 @@ class App {
       ImGui::EndPopup();
     }
 
-    if (ImGui::BeginPopup("CurrentPopup")) {
-      ImGui::Text("Add Const. DC Current Source");
+    if (ImGui::BeginPopup("DCCurrentPopup")) {
+      ImGui::Text("Add DC Current Source");
       static char name[32] = "";
       static int nodeA = 0, nodeB = 0;
-      static char valueStr[32] = "1";
+      static char valueStr[32] = "10";
       static int lastCurrentCount = -1;
 
       int currentCount = 0;
       for (const auto& comp : visualComponents) {
-        if (comp.type == "current_source") {
+        if (comp.type == "dc_current_source") {
           int num = atoi(comp.name.c_str() + 1);
           if (num > currentCount) currentCount = num;
         }
@@ -1686,11 +1688,16 @@ class App {
       }
 
       ImGui::InputText("Name", name, 32);
+      // Force name to uppercase
+      for (int i = 0; name[i] != '\0'; ++i) {
+        name[i] = toupper(name[i]);
+      }
+
       ImGui::InputText("Value (A)", valueStr, 32);
 
       if (ImGui::Button("Add")) {
         // Circuit will be built when connections are made
-        printf("Created visual current source %s with value %s\n", name,
+        printf("Created visual dc current source %s with value %s\n", name,
                valueStr);
 
         // Add visual component to canvas, snapped to grid
@@ -1700,47 +1707,146 @@ class App {
         int snapY = ((int)(canvasCenter.y + gridSpacing / 2) / gridSpacing) *
                     gridSpacing;
         ImVec2 gridCenter = ImVec2(snapX, snapY);
-        VisualComponent currentSource(name, "current_source", gridCenter);
-        currentSource.value = parseValue(valueStr);
+        VisualComponent dcCurrentSource(name, "dc_current_source", gridCenter);
+        dcCurrentSource.value = parseValue(valueStr);
 
         // Get node positions BEFORE creating component to check for
         // positionToWireCarryNodeNumber
-        auto [nodeAPos, nodeBPos] = getComponentNodePositions(currentSource);
+        auto [nodeAPos, nodeBPos] = getComponentNodePositions(dcCurrentSource);
 
         int nodeAFromWire = getWireCarryNodeAtPosition(nodeAPos);
         int nodeBFromWire = getWireCarryNodeAtPosition(nodeBPos);
 
         if (nodeAFromWire != -1) {
           printf(
-              "CurrentSource %s nodeA at (%.0f, %.0f) - found existing wire "
+              "DC CurrentSource %s nodeA at (%.0f, %.0f) - found existing wire "
               "node %d\n",
               name, nodeAPos.x, nodeAPos.y, nodeAFromWire);
         }
         if (nodeBFromWire != -1) {
           printf(
-              "CurrentSource %s nodeB at (%.0f, %.0f) - found existing wire "
+              "DC CurrentSource %s nodeB at (%.0f, %.0f) - found existing wire "
               "node %d\n",
               name, nodeBPos.x, nodeBPos.y, nodeBFromWire);
         }
 
-        currentSource.nodeA =
+        dcCurrentSource.nodeA =
             (nodeAFromWire != -1) ? nodeAFromWire : nextNodeNumber++;
-        currentSource.nodeB =
+        dcCurrentSource.nodeB =
             (nodeBFromWire != -1) ? nodeBFromWire : nextNodeNumber++;
 
         printf(
-            "CurrentSource %s assigned nodeA=%d, nodeB=%d (from wire: %d, "
+            "DC CurrentSource %s assigned nodeA=%d, nodeB=%d (from wire: %d, "
             "%d)\n",
-            name, currentSource.nodeA, currentSource.nodeB, nodeAFromWire,
+            name, dcCurrentSource.nodeA, dcCurrentSource.nodeB, nodeAFromWire,
             nodeBFromWire);
 
-        currentSource.color = IM_COL32(34, 139, 34, 255);
-        currentSource.size =
+        dcCurrentSource.color = IM_COL32(34, 139, 34, 255);
+        dcCurrentSource.size =
             ImVec2(90, 60);  // 90x60 size - nodes align with 30px grid
-        currentSource.rotation = 90.0f;
-        currentSource.labelOffset =
-            getDefaultLabelOffset("current_source", currentSource.rotation);
-        visualComponents.push_back(currentSource);
+        dcCurrentSource.rotation = 90.0f;
+        dcCurrentSource.labelOffset = getDefaultLabelOffset(
+            "dc_current_source", dcCurrentSource.rotation);
+        visualComponents.push_back(dcCurrentSource);
+
+        // Get the newly added component
+        int compIdx = visualComponents.size() - 1;
+        VisualComponent& comp = visualComponents[compIdx];
+
+        // Store node positions in positionToNodeNumber map
+        storeNodeAtPosition(comp.nodeA, nodeAPos);
+        storeNodeAtPosition(comp.nodeB, nodeBPos);
+
+        initializeComponentNodes(compIdx);
+
+        ImGui::CloseCurrentPopup();
+      }
+      ImGui::SameLine();
+      if (ImGui::Button("Cancel")) {
+        ImGui::CloseCurrentPopup();
+      }
+      ImGui::EndPopup();
+    }
+
+    if (ImGui::BeginPopup("ACCurrentPopup")) {
+      ImGui::Text("Add AC Current Source");
+      static char name[32] = "";
+      static int nodeA = 0, nodeB = 0;
+      static char valueStr[32] = "10";
+      static int lastCurrentCount = -1;
+
+      int currentCount = 0;
+      for (const auto& comp : visualComponents) {
+        if (comp.type == "ac_current_source") {
+          int num = atoi(comp.name.c_str() + 1);
+          if (num > currentCount) currentCount = num;
+        }
+      }
+      if (lastCurrentCount != currentCount) {
+        snprintf(name, sizeof(name), "IAC%d", currentCount + 1);
+        lastCurrentCount = currentCount;
+      }
+
+      ImGui::InputText("Name", name, 32);
+      // Force name to uppercase
+      for (int i = 0; name[i] != '\0'; ++i) {
+        name[i] = toupper(name[i]);
+      }
+      ImGui::InputText("Value (A)", valueStr, 32);
+
+      if (ImGui::Button("Add")) {
+        // Circuit will be built when connections are made
+        printf("Created visual ac current source %s with value %s\n", name,
+               valueStr);
+
+        // Add visual component to canvas, snapped to grid
+        ImVec2 canvasCenter = ImVec2(A4_WIDTH / 2, A4_HEIGHT / 2);
+        int snapX = ((int)(canvasCenter.x + gridSpacing / 2) / gridSpacing) *
+                    gridSpacing;
+        int snapY = ((int)(canvasCenter.y + gridSpacing / 2) / gridSpacing) *
+                    gridSpacing;
+        ImVec2 gridCenter = ImVec2(snapX, snapY);
+        VisualComponent acCurrentSource(name, "ac_current_source", gridCenter);
+        acCurrentSource.value = parseValue(valueStr);
+
+        // Get node positions BEFORE creating component to check for
+        // positionToWireCarryNodeNumber
+        auto [nodeAPos, nodeBPos] = getComponentNodePositions(acCurrentSource);
+
+        int nodeAFromWire = getWireCarryNodeAtPosition(nodeAPos);
+        int nodeBFromWire = getWireCarryNodeAtPosition(nodeBPos);
+
+        if (nodeAFromWire != -1) {
+          printf(
+              "acCurrentSource %s nodeA at (%.0f, %.0f) - found existing wire "
+              "node %d\n",
+              name, nodeAPos.x, nodeAPos.y, nodeAFromWire);
+        }
+        if (nodeBFromWire != -1) {
+          printf(
+              "acCurrentSource %s nodeB at (%.0f, %.0f) - found existing wire "
+              "node %d\n",
+              name, nodeBPos.x, nodeBPos.y, nodeBFromWire);
+        }
+
+        acCurrentSource.nodeA =
+            (nodeAFromWire != -1) ? nodeAFromWire : nextNodeNumber++;
+        acCurrentSource.nodeB =
+            (nodeBFromWire != -1) ? nodeBFromWire : nextNodeNumber++;
+
+        printf(
+            "acCurrentSource %s assigned nodeA=%d, nodeB=%d (from wire: %d, "
+            "%d)\n",
+            name, acCurrentSource.nodeA, acCurrentSource.nodeB, nodeAFromWire,
+            nodeBFromWire);
+
+        acCurrentSource.color = IM_COL32(34, 139, 34, 255);
+        acCurrentSource.size =
+            ImVec2(90, 60);  // 90x60 size - nodes align with 30px grid
+        acCurrentSource.rotation = 90.0f;
+        acCurrentSource.labelOffset = getDefaultLabelOffset(
+            "ac_current_source", acCurrentSource.rotation);
+        visualComponents.push_back(acCurrentSource);
 
         // Get the newly added component
         int compIdx = visualComponents.size() - 1;
@@ -4530,10 +4636,15 @@ class App {
                                    nodeB);
         printf("Rebuilt AC voltage source %s: nodes [%d,%d] value %.6f\n",
                visualComp.name.c_str(), nodeA, nodeB, visualComp.value);
-      } else if (visualComp.type == "current_source") {
-        circuit.addCurrentSource(visualComp.name, visualComp.value, nodeA,
-                                 nodeB);
+      } else if (visualComp.type == "dc_current_source") {
+        circuit.addDCCurrentSource(visualComp.name, visualComp.value, nodeA,
+                                   nodeB);
         printf("Rebuilt current source %s: nodes [%d,%d] value %.6f\n",
+               visualComp.name.c_str(), nodeA, nodeB, visualComp.value);
+      } else if (visualComp.type == "ac_current_source") {
+        circuit.addACCurrentSource(visualComp.name, visualComp.value, nodeA,
+                                   nodeB);
+        printf("Rebuilt AC current source %s: nodes [%d,%d] value %.6f\n",
                visualComp.name.c_str(), nodeA, nodeB, visualComp.value);
       }
       // Note: Ground components are not added to circuit as they're just
@@ -5055,9 +5166,9 @@ class App {
     // Rebuild circuit with loaded components
     updateCircuitComponentNodes();
 
-    printf("✓ Circuit loaded from: %s\n", filename.c_str());
-    printf("  Components: %lu, Wires: %lu, Nodes: %d\n",
-           visualComponents.size(), visualWires.size(), nextNodeNumber - 1);
+    printf("Circuit loaded from: %s\n", filename.c_str());
+    printf("Components: %lu, Wires: %lu, Nodes: %d\n", visualComponents.size(),
+           visualWires.size(), nextNodeNumber - 1);
   }
 
   /**
@@ -5066,9 +5177,15 @@ class App {
    * Falls back to drawing shapes if images can't be loaded.
    */
   void loadComponentImages() {
-    std::vector<std::string> componentTypes = {
-        "resistor",          "capacitor",      "inductor", "voltage_source",
-        "ac_voltage_source", "current_source", "ground",   "wire"};
+    std::vector<std::string> componentTypes = {"resistor",
+                                               "capacitor",
+                                               "inductor",
+                                               "voltage_source",
+                                               "ac_voltage_source",
+                                               "dc_current_source",
+                                               "ac_current_source",
+                                               "ground",
+                                               "wire"};
 
     for (const std::string& type : componentTypes) {
       std::string imagePath = "resources/components/" + type + ".png";

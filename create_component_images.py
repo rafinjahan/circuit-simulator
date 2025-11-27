@@ -185,7 +185,7 @@ def create_voltage_source_image(size=(0, 0)):
 
     return img
 
-def create_current_source_image(size=(0, 0)):
+def create_dc_current_source_image(size=(0, 0)):
     """Create a current source symbol (circle with arrow)"""
     scale = 4  # draw at 4× size for smoothness
     big_size = (size[0] * scale, size[1] * scale)
@@ -229,6 +229,103 @@ def create_current_source_image(size=(0, 0)):
         (arrow_tip - arrow_head_size, center_y + arrow_head_size//2)
     ]
     draw.polygon(arrow_head_points, fill=color)
+
+    # Add "DC" text inside the circle, below the arrow
+    try:
+        from PIL import ImageFont
+        # Create a larger font for visibility
+        font_size = int(100 * scale)
+        # Try to load a TrueType font, fall back to default if not available
+        try:
+            font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", font_size)
+        except:
+            font = ImageFont.load_default()
+    except:
+        font = None
+    
+    text = "DC"
+    text_color = color
+    # Position text inside circle, centered
+    text_bbox = draw.textbbox((0, 0), text, font=font)
+    text_width = text_bbox[2] - text_bbox[0]
+    text_height = text_bbox[3] - text_bbox[1]
+    text_x = center_x - text_width // 2
+    text_y = center_y + radius // 2 - text_height // 2  # Position below the arrow
+    draw.text((text_x, text_y), text, fill=text_color, font=font)
+
+    # Downsample smoothly to target size
+    img = img.resize(size, Image.LANCZOS)
+
+    return img
+
+def create_ac_current_source_image(size=(0, 0)):
+    """Create an AC current source symbol (circle with sine wave)"""
+    """Create a current source symbol (circle with arrow)"""
+    scale = 4  # draw at 4× size for smoothness
+    big_size = (size[0] * scale, size[1] * scale)
+    
+    img = Image.new('RGBA', big_size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+
+    y_center = big_size[1] // 2
+    line_width = 16 * scale  # scale line width for consistency - match voltage source
+
+    # Connection leads - extend to very edge of image
+    # Circle parameters - reasonable size with proper leads
+    center_x = big_size[0] // 2
+    center_y = y_center
+    radius = (big_size[1] // 3)  # Use height to determine circle size for proper aspect ratio
+
+    color = (0, 51, 153, 255)
+
+    # Draw connection leads - from image border to circle edges
+    draw.line([(0, y_center), (center_x - radius, y_center)], fill=color, width=line_width)
+    draw.line([(center_x + radius, y_center), (big_size[0], y_center)], fill=color, width=line_width)
+
+    # Draw circle
+    bbox = [center_x - radius, center_y - radius, center_x + radius, center_y + radius]
+    draw.ellipse(bbox, outline=color, width=line_width)
+
+    # Draw arrow inside circle (pointing right to indicate current direction)
+    arrow_length = radius // 2
+    arrow_head_size = 60 * scale  # Match voltage source symbol size
+    
+    # Arrow shaft (horizontal line)
+    start_x = center_x - arrow_length
+    end_x = center_x + arrow_length
+    draw.line([(start_x, center_y), (end_x, center_y)], fill=color, width=line_width)
+    
+    # Arrow head (triangle pointing right)
+    arrow_tip = end_x
+    arrow_head_points = [
+        (arrow_tip, center_y),
+        (arrow_tip - arrow_head_size, center_y - arrow_head_size//2),
+        (arrow_tip - arrow_head_size, center_y + arrow_head_size//2)
+    ]
+    draw.polygon(arrow_head_points, fill=color)
+
+    # Add "AC" text inside the circle, centered
+    try:
+        from PIL import ImageFont
+        # Create a larger font for visibility
+        font_size = int(100 * scale)
+        # Try to load a TrueType font, fall back to default if not available
+        try:
+            font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", font_size)
+        except:
+            font = ImageFont.load_default()
+    except:
+        font = None
+    
+    text = "AC"
+    text_color = color
+    # Position text inside circle, centered below the sine wave
+    text_bbox = draw.textbbox((0, 0), text, font=font)
+    text_width = text_bbox[2] - text_bbox[0]
+    text_height = text_bbox[3] - text_bbox[1]
+    text_x = center_x - text_width // 2
+    text_y = center_y + radius // 2 - text_height // 2  # Position below the wave
+    draw.text((text_x, text_y), text, fill=text_color, font=font)
 
     # Downsample smoothly to target size
     img = img.resize(size, Image.LANCZOS)
@@ -406,7 +503,8 @@ def main():
         "inductor": (create_inductor_image, (800, 500)),    # Match 80x50 aspect ratio (1.6:1)
         "voltage_source": (create_voltage_source_image, (800, 500)),  # Match 100x60 aspect ratio
         "ac_voltage_source": (create_ac_voltage_source_image, (800, 500)),  # AC voltage source
-        "current_source": (create_current_source_image, (1000, 600)),  # Match 100x60 aspect ratio
+        "dc_current_source": (create_dc_current_source_image, (1000, 600)),  # DC current source
+        "ac_current_source": (create_ac_current_source_image, (1000, 600)),  # AC current source
         "ground": (create_ground_image, (300, 400)),  # Match 100x60 aspect ratio
         "wire": (create_wire_image, (800, 500))
     }

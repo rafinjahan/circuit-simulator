@@ -4,10 +4,11 @@
 #include <string>
 #include <vector>
 
+#include "components/ACCurrentSource.hpp"
 #include "components/ACVoltageSource.hpp"
 #include "components/Capacitor.hpp"
 #include "components/Component.hpp"
-#include "components/CurrentSource.hpp"
+#include "components/DCCurrentSource.hpp"
 #include "components/Inductor.hpp"
 #include "components/Resistor.hpp"
 #include "components/VoltageSource.hpp"
@@ -24,8 +25,10 @@ class Circuit {
                         int n2);
   void addACVoltageSource(const std::string& name, double acAmplitude, int n1,
                           int n2);
-  void addCurrentSource(const std::string& name, double current, int n1,
-                        int n2);
+  void addDCCurrentSource(const std::string& name, double current, int n1,
+                          int n2);
+  void addACCurrentSource(const std::string& name, double acMagnitude, int n1,
+                          int n2);
 
   // --- Netlist Parsing ---
   // Parses a multi-line string in ngspice netlist format.

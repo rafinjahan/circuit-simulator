@@ -119,7 +119,8 @@ set(PROJECT_SOURCES
     src/components/Capacitor.cpp
     src/components/Inductor.cpp
     src/components/VoltageSource.cpp
-    src/components/CurrentSource.cpp
+    src/components/DCCurrentSource.cpp
+    src/components/ACCurrentSource.cpp
     src/components/ACVoltageSource.cpp
 )
 
@@ -166,7 +167,8 @@ set(TEST_COMMON_SOURCES
     src/components/Capacitor.cpp
     src/components/Inductor.cpp
     src/components/VoltageSource.cpp
-    src/components/CurrentSource.cpp
+    src/components/DCCurrentSource.cpp
+    src/components/ACCurrentSource.cpp
     src/components/ACVoltageSource.cpp
 )
 

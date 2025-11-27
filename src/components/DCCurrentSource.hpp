@@ -4,11 +4,11 @@
 
 #include "Component.hpp"
 
-class CurrentSource : public Component {
+class DCCurrentSource : public Component {
  public:
   // Connects from node n_plus to n_minus.
-  CurrentSource(const std::string& name, double current, int n_plus,
-                int n_minus)
+  DCCurrentSource(const std::string& name, double current, int n_plus,
+                  int n_minus)
       : Component(name, {n_plus, n_minus}, current) {}
 
   void stampDC(Eigen::MatrixXd& A, Eigen::VectorXd& z) const override;
