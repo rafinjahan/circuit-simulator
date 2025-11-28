@@ -990,7 +990,7 @@ class App {
           if (comp->getValue() != 0.0) {
             compCurrent = (vA - vB) / comp->getValue();
           }
-          ImGui::Text("%s_I_rmsxx: %.4f A", name.c_str(), compCurrent);
+          ImGui::Text("%s_I_rms: %.4f A", name.c_str(), compCurrent);
         }
       }
     }
@@ -1928,11 +1928,21 @@ class App {
    * menu
    */
   void renderComponentEditPopup() {
+    static char compNewName[64] = "";
+    static char compNewValue[64] = "";
     // Check if we should open the popup from canvas right-click
     if (openEditPopupFromCanvas) {
       ImGui::OpenPopup("Component Edit");
       openEditPopupFromCanvas = false;
       isEditPopupCurrentlyOpen = true;
+
+      // Initialize the edit fields with current component values
+      if (selectedComponentIndex >= 0 &&
+          selectedComponentIndex < visualComponents.size()) {
+        VisualComponent& comp = visualComponents[selectedComponentIndex];
+        strncpy(compNewName, comp.name.c_str(), sizeof(compNewName) - 1);
+        snprintf(compNewValue, sizeof(compNewValue), "%f", comp.value);
+      }
     }
 
     if (ImGui::BeginPopup("Component Edit",
@@ -1949,21 +1959,29 @@ class App {
         // Component type (read-only)
         ImGui::Text("Type: %s", comp.type.c_str());
 
-        // Component name
-        static char compName[64];
-        snprintf(compName, sizeof(compName), "%s", comp.name.c_str());
-        if (ImGui::InputText("Name##comp", compName, sizeof(compName))) {
-          comp.name = compName;
-        }
+        // Component name - updates live in the buffer
+        ImGui::InputText("Name##comp", compNewName, sizeof(compNewName));
 
-        // Component value
-        ImGui::InputFloat("Value", &comp.value);
+        // Component value - updates live in the buffer
+        ImGui::InputText("Value##comp", compNewValue, sizeof(compNewValue));
 
         ImGui::Separator();
 
-        // Buttons
+        // Buttons - properly scoped
         if (ImGui::Button("Update", ImVec2(120, 0))) {
-          printf("Updated component %s\n", comp.name.c_str());
+          // Update component properties
+          comp.name = compNewName;
+          comp.value = parseValue(compNewValue);
+
+          const auto& components = circuit.getComponents();
+          for (const auto& c : components) {
+            if (c->getName() == comp.name) {
+              c->setName(compNewName);
+              c->setValue(parseValue(compNewValue));
+              break;
+            }
+          }
+          updateCircuitComponentNodes();
           ImGui::CloseCurrentPopup();
           isEditPopupCurrentlyOpen = false;
         }
@@ -1973,13 +1991,12 @@ class App {
           ImGui::CloseCurrentPopup();
           isEditPopupCurrentlyOpen = false;
         }
+        ImGui::EndPopup();
+      } else {
+        isEditPopupCurrentlyOpen = false;  // Popup is not open
       }
-      ImGui::EndPopup();
-    } else {
-      isEditPopupCurrentlyOpen = false;  // Popup is not open
     }
   }
-
   /**
    * Renders the main canvas area as a fixed A4-sized sheet with scrolling.
    * Features:
@@ -2096,12 +2113,14 @@ class App {
               // position
               auto [nodeA, nodeB] =
                   getComponentNodePositions(visualComponents[componentIndex]);
-              // Get the actual absolute position (in canvas/world coordinates)
+              // Get the actual absolute position (in canvas/world
+              // coordinates)
               startPoint = (nodeIndex == 0) ? nodeA : nodeB;
               currentWire.startComponentIndex = componentIndex;
               currentWire.startNodeIndex = nodeIndex;
               printf(
-                  "\nWire started on component %d, node %d at position (%.1f, "
+                  "\nWire started on component %d, node %d at position "
+                  "(%.1f, "
                   "%.1f)\n",
                   componentIndex, nodeIndex, startPoint.x, startPoint.y);
             } else {
@@ -2126,7 +2145,8 @@ class App {
               // Found a node at start position - wire will carry this node
               currentWire.carriedNodeNumber = nodeAtStart;
               printf(
-                  "Wire started at position (%.1f, %.1f) - carrying node %d\n",
+                  "Wire started at position (%.1f, %.1f) - carrying node "
+                  "%d\n",
                   startPoint.x, startPoint.y, nodeAtStart);
             } else {
               printf(
@@ -2194,8 +2214,8 @@ class App {
             drawList->AddLine(p1, p2, IM_COL32(255, 0, 0, 255), 3.0f);
           }
 
-          // Draw line from last point to constrained cursor position in SCREEN
-          // coordinates
+          // Draw line from last point to constrained cursor position in
+          // SCREEN coordinates
           if (!currentWire.points.empty()) {
             ImVec2 lastPointScreen =
                 ImVec2(currentWire.points.back().x + canvasPos.x,
@@ -2251,7 +2271,8 @@ class App {
             // Debug: Show connection info before saving
             printf(
                 "Wire completed with ESC - %zu points, start: (%.1f, %.1f) "
-                "end: (%.1f, %.1f), startComp: %d, startNode: %d, endComp: %d, "
+                "end: (%.1f, %.1f), startComp: %d, startNode: %d, endComp: "
+                "%d, "
                 "endNode: %d, carriedNode: %d\n",
                 currentWire.points.size(), currentWire.points[0].x,
                 currentWire.points[0].y, currentWire.points.back().x,
@@ -2296,9 +2317,9 @@ class App {
                   currentWire.carriedNodeNumber);
 
               // IMPORTANT: Keep the wire's carried node number constant
-              // throughout Don't check what's at the end - just store the same
-              // node there too This ensures wire continuity - it carries the
-              // SAME node from start to end
+              // throughout Don't check what's at the end - just store the
+              // same node there too This ensures wire continuity - it carries
+              // the SAME node from start to end
               storeWireCarryNodeAtPosition(currentWire.carriedNodeNumber,
                                            wireEndPoint);
               printf(
@@ -2322,7 +2343,8 @@ class App {
               ImVec2 wireStartPoint = currentWire.points.front();
               ImVec2 wireEndPoint = currentWire.points.back();
               printf(
-                  "Stored wire path (start: %.0f, %.0f, end: %.0f, %.0f) with "
+                  "Stored wire path (start: %.0f, %.0f, end: %.0f, %.0f) "
+                  "with "
                   "carried node %d (%d points total)\n",
                   wireStartPoint.x, wireStartPoint.y, wireEndPoint.x,
                   wireEndPoint.y, currentWire.carriedNodeNumber,
@@ -2397,12 +2419,12 @@ class App {
                   printf("Wire ending on existing wire %d with node %d\n",
                          existingWireIndex, existingWireNodeNumber);
 
-                  // IMPORTANT: Update the NEW wire to carry the EXISTING wire's
-                  // node
+                  // IMPORTANT: Update the NEW wire to carry the EXISTING
+                  // wire's node
                   visualWires.back().carriedNodeNumber = existingWireNodeNumber;
 
-                  // Store the existing wire's node at the new wire's start and
-                  // end positions
+                  // Store the existing wire's node at the new wire's start
+                  // and end positions
                   ImVec2 newWireStart = currentWire.points.front();
                   ImVec2 newWireEnd = currentWire.points.back();
                   storeWireCarryNodeAtPosition(existingWireNodeNumber,
@@ -2520,7 +2542,8 @@ class App {
                   currentWire.endComponentIndex);
             }
           } else if (currentWire.points.size() == 1) {
-            // Single point wire - just abandon it since no endpoint was clicked
+            // Single point wire - just abandon it since no endpoint was
+            // clicked
             printf("Single point wire abandoned on ESC - startComp was: %d\n",
                    currentWire.startComponentIndex);
           }
@@ -2624,7 +2647,8 @@ class App {
             int existingWireNodeNumber = getWireNodeNumber(existingWireIndex);
             if (existingWireNodeNumber > 0) {
               printf(
-                  "Wire ending on existing wire %d with node %d (mode exit)\n",
+                  "Wire ending on existing wire %d with node %d (mode "
+                  "exit)\n",
                   existingWireIndex, existingWireNodeNumber);
               connectComponentToWireNode(currentWire.startComponentIndex,
                                          currentWire.startNodeIndex,
@@ -2843,11 +2867,11 @@ class App {
 
         /**
          * Display calculated currents for all passive components (resistors,
-         * inductors, capacitors) in the results/measurements panel. This allows
-         * users to review the current through each passive component after
-         * simulation, regardless of when the simulation was last run. Skips
-         * voltage and current sources, computes current using Ohm's law, and
-         * shows the result.
+         * inductors, capacitors) in the results/measurements panel. This
+         * allows users to review the current through each passive component
+         * after simulation, regardless of when the simulation was last run.
+         * Skips voltage and current sources, computes current using Ohm's
+         * law, and shows the result.
          */
         ImGui::Separator();
         ImGui::Text("Passive Comp. Currents");
@@ -3014,8 +3038,9 @@ class App {
     renderSimpleToolbar();  // Toolbar with settings and component buttons
     // Component bar removed - canvas now uses full left space
 
-    // Render component edit popup BEFORE canvas so click handlers can detect it
-    // This is safe because we check isEditPopupCurrentlyOpen in click handlers
+    // Render component edit popup BEFORE canvas so click handlers can detect
+    // it This is safe because we check isEditPopupCurrentlyOpen in click
+    // handlers
     renderComponentEditPopup();
 
     renderCanvas();        // Main canvas area with grid and components
@@ -3033,7 +3058,8 @@ class App {
   }
 
   /**
-   * Refreshes the file browser with directories and files in currentBrowsePath
+   * Refreshes the file browser with directories and files in
+   * currentBrowsePath
    */
   void refreshFileBrowser() {
     browseDirectories.clear();
@@ -3423,7 +3449,8 @@ class App {
     // if (mouseInCanvas && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
     //   ImVec2 canvasRelativePos =
     //       ImVec2(mousePos.x - canvasPos.x, mousePos.y - canvasPos.y);
-    //   int rightClickedComponent = getComponentAtPosition(canvasRelativePos);
+    //   int rightClickedComponent =
+    //   getComponentAtPosition(canvasRelativePos);
 
     //   if (rightClickedComponent >= 0 &&
     //       rightClickedComponent < visualComponents.size()) {

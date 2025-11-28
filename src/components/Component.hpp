@@ -27,6 +27,8 @@ class Component {
   const std::vector<int>& getNodes() const { return _nodes; }
   size_t getNodeCount() const { return _nodes.size(); }
   double getValue() const { return _value; }
+  void setValue(double value) { _value = value; }
+  void setName(const std::string& name) { _name = name; }
 
   // Setter for updating node connections
   void setNodes(const std::vector<int>& nodes) { _nodes = nodes; }
