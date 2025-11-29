@@ -22,8 +22,46 @@
         "${CMAKE_SOURCE_DIR}/libs/odeint-v2/include"
     )
 
-    # --- SFML ---
-    find_package(SFML 2.5 COMPONENTS graphics window system REQUIRED)
+# --- SFML ---
+include(FetchContent)
+
+# Pull SFML 2.6.1 at configure time (>= 2.5 as you requested, still 2.x)
+FetchContent_Declare(
+  SFML2
+  GIT_REPOSITORY https://github.com/SFML/SFML.git
+  GIT_TAG        2.6.1
+)
+# Optional: speed up build / avoid unused libs
+set(SFML_BUILD_AUDIO   OFF CACHE BOOL "" FORCE)
+set(SFML_BUILD_NETWORK OFF CACHE BOOL "" FORCE)
+set(SFML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SFML_BUILD_TEST_SUITE OFF CACHE BOOL "" FORCE)
+
+FetchContent_MakeAvailable(SFML2)
+
+# --- ImPlot Setup (via FetchContent) ---
+FetchContent_Declare(
+  implot
+  GIT_REPOSITORY https://github.com/epezent/implot.git
+  GIT_TAG v0.16
+)
+FetchContent_MakeAvailable(implot)
+
+# Create ImPlot library from fetched content
+set(IMPLOT_SOURCES
+    ${implot_SOURCE_DIR}/implot.cpp
+    ${implot_SOURCE_DIR}/implot_demo.cpp
+    ${implot_SOURCE_DIR}/implot_items.cpp
+)
+
+add_library(implot STATIC ${IMPLOT_SOURCES})
+target_include_directories(implot PUBLIC 
+    ${implot_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/libs/imgui
+)
+
+# --- OpenGL (needed by ImGui-SFML on macOS/arm64) ---
+find_package(OpenGL REQUIRED)
 
     # --- ImGui Setup ---
     set(IMGUI_DIR "${CMAKE_SOURCE_DIR}/libs/imgui")
@@ -47,33 +85,44 @@
         ${IMGUI_SFML_SOURCES}
     )
 
-    target_include_directories(ImGui-SFML PUBLIC
-        ${IMGUI_DIR}
-        ${IMGUI_SFML_DIR}
-    )
+target_include_directories(ImGui-SFML PUBLIC
+    ${IMGUI_DIR}
+    ${IMGUI_SFML_DIR}
+    ${implot_SOURCE_DIR}
+)
 
-    target_link_libraries(ImGui-SFML PUBLIC
-        sfml-graphics
-        sfml-window
-        sfml-system
-        GL  # OpenGL for rendering
-    )
+target_link_libraries(ImGui-SFML PUBLIC
+    implot
+    sfml-graphics
+    sfml-window
+    sfml-system
+    OpenGL::GL            # <--- this is the important part
+)
 
-    target_compile_definitions(ImGui-SFML PUBLIC
-        IMGUI_USER_CONFIG="${IMGUI_SFML_DIR}/imconfig-SFML.h"
-    )
+# macOS sometimes prefers the framework name explicitly
+if(APPLE)
+    target_link_libraries(ImGui-SFML PUBLIC "-framework OpenGL")
+endif()
 
-    # --- Project Sources ---
-    set(PROJECT_SOURCES
-        src/main.cpp
-        src/Circuit.cpp
-        src/MNASolver.cpp
-        src/components/Resistor.cpp
-        src/components/Capacitor.cpp
-        src/components/Inductor.cpp
-        src/components/VoltageSource.cpp
-        src/components/CurrentSource.cpp
-    )
+target_compile_definitions(ImGui-SFML PUBLIC
+    IMGUI_USER_CONFIG="${IMGUI_SFML_DIR}/imconfig-SFML.h"
+)
+
+# --- Project Sources (Modular GUI) ---
+set(PROJECT_SOURCES
+    src/main.cpp
+    src/Circuit.cpp
+    src/timedomainGraph.cpp
+    src/MNASolver.cpp
+    src/theme.cpp
+    src/components/Resistor.cpp
+    src/components/Capacitor.cpp
+    src/components/Inductor.cpp
+    src/components/VoltageSource.cpp
+    src/components/DCCurrentSource.cpp
+    src/components/ACCurrentSource.cpp
+    src/components/ACVoltageSource.cpp
+)
 
     # --- Executable Target (Backend CLI) ---
     add_executable(${PROJECT_NAME} ${PROJECT_SOURCES})
@@ -83,25 +132,26 @@
         "${CMAKE_SOURCE_DIR}/src"
     )
 
-    # Link the executable against our header-only library targets.
-    # This automatically adds the include directories from Eigen and Odeint
-    # to our executable's build process.
-    target_link_libraries(${PROJECT_NAME} PRIVATE
-        Eigen
-        Odeint
-    )
+# Link the executable against our header-only library targets.
+# This automatically adds the include directories from Eigen and Odeint
+# to our executable's build process.
+target_link_libraries(${PROJECT_NAME} PRIVATE
+    Eigen
+    Odeint
+    ImGui-SFML
+    sfml-graphics
+    sfml-window
+    sfml-system
+)
 
-    # --- GUI Executable Target ---
-    add_executable(circuit_gui
-        src/main_gui.cpp
-        src/Terminal.cpp
-        src/Application.cpp
-        src/SchematicEditor.cpp
-        # src/CircuitController.cpp
-        # src/GUI_Component.cpp
-        # src/GUI_Resistor.cpp
-        # src/GUI_VoltageSource.cpp
-        # src/GUI_Wire.cpp
+# Note: The main executable now includes all GUI functionality through main.cpp
+# which uses the modular simulatorGUI classes
+
+# --- GoogleTest Setup ---
+# Disable GoogleTest install to avoid polluting system
+set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+# Use C++17 for GoogleTest as well
+set(CMAKE_CXX_STANDARD 17)
 
         # Include backend sources (needed for simulation)
         src/Circuit.cpp
@@ -117,14 +167,18 @@
         "${CMAKE_SOURCE_DIR}/src"
     )
 
-    target_link_libraries(circuit_gui PRIVATE
-        Eigen
-        Odeint
-        sfml-graphics
-        sfml-window
-        sfml-system
-        # Optional: Add ImGui-SFML if you want to use it for UI elements
-    )
+# Test sources (without main.cpp)
+set(TEST_COMMON_SOURCES
+    src/Circuit.cpp
+    src/MNASolver.cpp
+    src/components/Resistor.cpp
+    src/components/Capacitor.cpp
+    src/components/Inductor.cpp
+    src/components/VoltageSource.cpp
+    src/components/DCCurrentSource.cpp
+    src/components/ACCurrentSource.cpp
+    src/components/ACVoltageSource.cpp
+)
 
     # --- GoogleTest Setup ---
     # Disable GoogleTest install to avoid polluting system
@@ -138,35 +192,6 @@
     # --- Tests ---
     enable_testing()
 
-    # Test sources (without main.cpp)
-    set(TEST_COMMON_SOURCES
-        src/Circuit.cpp
-        src/MNASolver.cpp
-        src/components/Resistor.cpp
-        src/components/Capacitor.cpp
-        src/components/Inductor.cpp
-        src/components/VoltageSource.cpp
-        src/components/CurrentSource.cpp
-    )
-
-    # Single test executable with all tests
-    add_executable(circuit_tests
-        tests/test_voltage_divider.cpp
-        tests/test_series_resistors.cpp
-        ${TEST_COMMON_SOURCES}
-    )
-
-    target_include_directories(circuit_tests PRIVATE
-        "${CMAKE_SOURCE_DIR}/src"
-    )
-
-    target_link_libraries(circuit_tests PRIVATE
-        Eigen
-        Odeint
-        gtest
-        gtest_main
-    )
-
-    # Discover tests automatically
-    include(GoogleTest)
-    gtest_discover_tests(circuit_tests)
+# Discover tests automatically
+include(GoogleTest)
+gtest_discover_tests(circuit_tests)
