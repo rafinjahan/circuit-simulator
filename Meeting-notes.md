@@ -152,7 +152,7 @@ expertise.
 **Next TA & Group Meeting:** 21.11.2025 – 12:00 (Sprint 3 Planning)
 ## 📝 Meeting Notes – Sprint 3
 
-**Date:** 07.11.2025 – 12:00–12:45  
+**Date:** 21.11.2025 – 12:00–12:45  
 **Participants:**  
 - Hassan Sayad  
 - Nurgül Gündüz  
