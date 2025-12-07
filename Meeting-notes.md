@@ -81,7 +81,7 @@ expertise.
 
 ## Meeting Notes - Sprint 2
 
-**Date:** 31.10.2025 – 12:00–12:45  
+**Date:** 7.11.2025 – 12:00–12:45  
 **Participants:**
 - Hassan Sayad  
 - Nurgül Gündüz  
@@ -149,4 +149,100 @@ expertise.
 - Begin **initial GUI–backend integration tests** once wiring prototype is ready.  
 
 
-**Next TA & Group Meeting:** 07.11.2025 – 12:00 (Sprint 3 Planning)
+**Next TA & Group Meeting:** 21.11.2025 – 12:00 (Sprint 3 Planning)
+## 📝 Meeting Notes – Sprint 3
+
+**Date:** 07.11.2025 – 12:00–12:45  
+**Participants:**  
+- Hassan Sayad  
+- Nurgül Gündüz  
+- Rafin Jahan  
+- Thanh Vo  
+- Aykhan Najafov
+**TA:** Toikka Henrik  
+
+---
+
+## 1. Summary of Works (Before Meeting)
+
+| Member | Work Done |
+|---------|------------|
+| **Aykhan Najafov** | Reviewed GUI class responsibilities, created SchematicEditor.cpp and finalized Sprint 2 summary. |
+| **Hassan Sayad** | Continued GUI implementation; developed schematic editor canvas, measurement area, and component toolbar using GitHub Copilot. Added resistor, inductor, capacitor, wire, ground, current, and voltage source components. |
+| **Nurgül Gündüz** | Worked on GUI components and interaction logic within schematic editor. |
+| **Rafin Jahan** | Tested backend MNA solver with different circuit node connections and observed non-sequential node numbering issues. |
+| **Thanh Vo** | Worked on AC Analysis implementation and frontend toolbar development. |
+| **Group** | Discussed GUI-backend integration, node numbering issues, and essential features (save/open files, editing components, current measurement). |
+
+---
+
+## 2. Challenges & Discussions
+
+### Node Numbering Issue
+- Current system assigns random node IDs (e.g., 1, 3, 5 instead of 1, 2, 3).  
+- Needs to be sequential and consistently updated after wiring.  
+- Ground connection updates netlist dynamically, but numbering logic must ensure proper reference node (0 V).
+
+### Component Editing & Deletion
+- Enable **double-click editing** of component names and values.  
+- Automatic naming to prevent duplicate IDs.  
+- Deleting components must also remove corresponding node numbers.
+
+### File Save & Open Functionality
+- **Essential feature** missing from current simulator.  
+- Required for basic-level completion according to A-Plus project guidelines.  
+- Will allow loading and re-opening of user circuits and netlists.
+
+### Measurement Enhancements
+- Plan to automatically display **currents through each component** along with node voltages after simulation.  
+- Requires integration between backend MNA results and GUI measurement view.
+
+### Implementation Scope & Priorities
+- Complete **basic-level features first** (editing, file handling, sequential nodes) before intermediate/advanced tasks (AC graphs, frequency domain, etc.).  
+
+---
+
+## 3. Agreed Action Points (Next Steps)
+
+| Member | Task |
+|---------|------|
+| **Hassan Sayad** | Maintain main SFML application integrating `CircuitController` and `SchematicEditor`. |
+| **Nurgül Gündüz** | Implement **component editing** and ensure node A/B logic and deletion updates node numbering. |
+| **Rafin Jahan** | Implement **file save and open** functionalities. |
+| **Aykhan Najafov** | Fix **node numbering logic** (sequential numbering) and prepare Sprint 3 report. |
+| **Thanh Vo** | Continue **AC Analysis** and toolbar improvements. |
+
+---
+
+## 4. Project Status (After Meeting)
+
+- GUI and canvas functional with all main components (R, L, C, wire, source, ground).  
+- Node numbering works but not sequential — fix required.  
+- Ground connection updates netlist successfully.  
+- Component editing and deletion under development.  
+- File save/open and measurement enhancements pending.  
+- Backend MNA solver stable for DC analysis; AC analysis ongoing.  
+
+---
+
+## 5. TO-DOs Summary
+
+- Fix **node numbering** logic (sequential order).  
+- Implement **file save/open**.  
+- Add **component editing** with proper node A/B handling and deletion behavior.  
+- Integrate **current display** in measurements.  
+- Complete **basic-level features** before starting intermediate ones.  
+
+---
+
+## 6. Tasks Assignment
+
+| **Task** | **Description** | **Assigned To** |
+|-----------|----------------|----------------|
+| **1** | Node numbering and editing the component parameters (Node A and B logic; deletion updates nodes) | **Nurgül Gündüz** |
+| **2** | Saving and opening file functionality | **Rafin Jahan** |
+| **3** | Node number fixing (sequential instead of random) | **Aykhan Najafov** |
+
+---
+
+**Next TA & Group Meeting:** 5.12.2025 – 12:00 (Sprint 4 Planning)
