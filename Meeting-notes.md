@@ -246,3 +246,94 @@ expertise.
 ---
 
 **Next TA & Group Meeting:** 5.12.2025 – 12:00 (Sprint 4 Planning)
+
+## 📝 Meeting Notes – Sprint 4
+
+**Date:** 08.12.2025
+**Duration:** 18:00-19:00
+**Participants:**  
+- Aykhan Najafov
+- Vo Thanh
+- Nurgul Gunduz
+- Hassan Sayad
+**TA:** Toikka Henrik  
+
+---
+
+## 1. Summary of Works (Before Meeting)
+
+### General Progress
+- The repository now includes initial unit tests (`series_resistors` and `voltage_divider`).  
+- GUI and backend development continued during the week, but **no major updates** were provided this meeting due to limited availability of some members.
+- Hassan informed the team that he is currently **outside Finland** and will not be able to contribute this week or attend the upcoming demo.
+
+### Individual Updates
+| Member | Summary |
+|--------|---------|
+| **Hassan Sayad** | No progress this week; will not be available for the demo. |
+| **Team (general)** | Using the GUI for testing and verifying integration; planning remaining tasks before demo. |
+
+---
+
+## 2. Challenges & Discussions
+
+### 2.1 Unit Testing
+- TA noted that only two tests are currently present.
+- Recommended **expanding the test suite** to cover:  
+  - more component combinations  
+  - edge cases and invalid circuits  
+  - backend calculations  
+- Tests must be included **inside the repository** and be clearly documented.
+
+### 2.2 Demo Requirements
+- A demo will take place **later this week** (Thursday or Friday).  
+- TA will send a set of possible time slots, and the team should choose one that works for most members.
+- Full team attendance is **not required**, but at least one or two members must present.
+- Demo content may be:  
+  - a **live demonstration** of the current simulator, or  
+  - a **short slide deck** summarizing progress.
+- A+ documentation mentions **SFML 2.5**, but TA confirmed the team **does not need to downgrade**.  
+- Whatever version is being used now is acceptable as long as:  
+  **→ It is clearly documented in the repository.**
+
+### 2.4 Documentation Expectations
+- TA reminded the team that all project documentation must be placed inside the repository under the `doc/` folder.
+- This includes:  
+  - dependency versions  
+  - build instructions  
+  - testing description  
+  - sprint summaries  
+  - demo materials (if applicable)
+
+---
+
+## 3. Agreed Action Points (Next Steps)
+
+| Member | Task |
+|--------|------|
+| **Remaining team members** | Prepare the **demo** and select a suitable time slot once TA sends options. |
+| **Team (general)** | Add **more unit tests** covering broader functionality. |
+| **Team (general)** | Document **all dependency versions** (SFML, compilers, libraries) used in the project. |
+| **Team (general)** | Ensure all documentation is located inside the `doc/` directory. |
+| **Hassan** | Resume contributions next week once back in Finland. |
+
+---
+
+## 4. Project Status (After Meeting)
+
+- Project is progressing but still requires:  
+  - more robust testing  
+  - documentation improvements  
+  - demo preparation  
+- Core GUI and backend functionality continue to evolve, but polishing and integration work will continue in Sprint 5.
+- Team availability is partially reduced this week, but remaining members will prepare the demo.
+
+---
+
+## 5. Immediate To-Do Checklist
+
+- [ ] Select demo time when TA sends the scheduling options  
+- [ ] Prepare 10–15 min demo (live app or slides)  
+- [ ] Add several new unit tests to increase coverage  
+- [ ] Document SFML and other version dependencies  
+- [ ] Clean up and organize documentation under `doc/`  
