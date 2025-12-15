@@ -13,5 +13,5 @@ cd circuit-simulator-3
 git checkout toikkah2-fix-build-for-grading
 git submodule update --recursive
 cmake -B build -S .
-cmake --build build
+cmake --build build -- -j 8
 ```
