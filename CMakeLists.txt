@@ -150,22 +150,10 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 # --- GoogleTest Setup ---
 # Disable GoogleTest install to avoid polluting system
 set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
-# Use C++17 for GoogleTest as well
-set(CMAKE_CXX_STANDARD 17)
 
-        # Include backend sources (needed for simulation)
-        src/Circuit.cpp
-        src/MNASolver.cpp
-        src/components/Resistor.cpp
-        src/components/Capacitor.cpp
-        src/components/Inductor.cpp
-        src/components/VoltageSource.cpp
-        src/components/CurrentSource.cpp
-    )
-
-    target_include_directories(circuit_gui PRIVATE
-        "${CMAKE_SOURCE_DIR}/src"
-    )
+# Add GoogleTest subdirectory and enable testing
+add_subdirectory(libs/googletest)
+enable_testing()
 
 # Test sources (without main.cpp)
 set(TEST_COMMON_SOURCES
@@ -180,17 +168,22 @@ set(TEST_COMMON_SOURCES
     src/components/ACVoltageSource.cpp
 )
 
-    # --- GoogleTest Setup ---
-    # Disable GoogleTest install to avoid polluting system
-    set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
-    # Use C++17 for GoogleTest as well
-    set(CMAKE_CXX_STANDARD 17)
+# Test executable
+add_executable(circuit_tests
+    ${TEST_COMMON_SOURCES}
+    tests/test_series_resistors.cpp
+    tests/test_voltage_divider.cpp
+)
 
-    # Add GoogleTest subdirectory
-    add_subdirectory(libs/googletest)
+target_include_directories(circuit_tests PRIVATE
+    "${CMAKE_SOURCE_DIR}/src"
+)
 
-    # --- Tests ---
-    enable_testing()
+target_link_libraries(circuit_tests PRIVATE
+    Eigen
+    Odeint
+    gtest_main
+)
 
 # Discover tests automatically
 include(GoogleTest)
